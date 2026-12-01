@@ -5,9 +5,9 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "165491367958129755"
+      "templateHash": "12740023921014394791"
     },
-    "description": "Deploy a geo-redundant StorageV2 account by default with default-deny network access and advanced platform metrics enabled for all blob containers."
+    "description": "Deploy a geo-redundant StorageV2 account by default with default-deny network access, no trusted-service bypass, and advanced platform metrics enabled for all blob containers."
   },
   "parameters": {
     "storageAccountName": {
@@ -16,7 +16,7 @@
       "minLength": 3,
       "maxLength": 24,
       "metadata": {
-        "description": "Globally unique storage account name containing only lowercase letters and numbers."
+        "description": "Globally unique storage account name containing 3-24 lowercase letters and numbers. Invalid characters cause deployment to fail."
       }
     },
     "location": {
@@ -42,11 +42,14 @@
       }
     }
   },
+  "variables": {
+    "validatedStorageAccountName": "[if(empty(filter(range(0, length(parameters('storageAccountName'))), lambda('i', not(contains('abcdefghijklmnopqrstuvwxyz0123456789', substring(parameters('storageAccountName'), lambdaVariables('i'), 1)))))), parameters('storageAccountName'), fail('storageAccountName must contain only lowercase letters and numbers.'))]"
+  },
   "resources": [
     {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2026-09-01",
-      "name": "[parameters('storageAccountName')]",
+      "name": "[variables('validatedStorageAccountName')]",
       "location": "[parameters('location')]",
       "sku": {
         "name": "[parameters('storageAccountSku')]"
@@ -59,14 +62,14 @@
         "allowBlobPublicAccess": false,
         "networkAcls": {
           "defaultAction": "Deny",
-          "bypass": "AzureServices"
+          "bypass": "None"
         }
       }
     },
     {
       "type": "Microsoft.Storage/storageAccounts/advancedPlatformMetrics",
       "apiVersion": "2026-09-01",
-      "name": "[format('{0}/{1}', parameters('storageAccountName'), 'ContainerLevelCapacityMetrics')]",
+      "name": "[format('{0}/{1}', variables('validatedStorageAccountName'), 'ContainerLevelCapacityMetrics')]",
       "properties": {
         "enabled": true,
         "ruleConfig": {
@@ -75,22 +78,22 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('validatedStorageAccountName'))]"
       ]
     }
   ],
   "outputs": {
     "storageAccountName": {
       "type": "string",
-      "value": "[parameters('storageAccountName')]"
+      "value": "[variables('validatedStorageAccountName')]"
     },
     "storageAccountId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+      "value": "[resourceId('Microsoft.Storage/storageAccounts', variables('validatedStorageAccountName'))]"
     },
     "storageAccountBlobEndpoint": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2026-09-01').primaryEndpoints.blob]"
+      "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('validatedStorageAccountName')), '2026-09-01').primaryEndpoints.blob]"
     }
   }
 }
