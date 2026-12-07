@@ -1,5 +1,5 @@
 ---
-description: The template connects Azure App Configuration store to a newly created Azure Front Door resource. The template creates a Front Door profile, a Front Door endpoint with App Configuration as origin, and sets up a route with rules that control which requests pass through Azure Front Door to App Configuration.
+description: This template connects Azure App Configuration store to a newly created Azure Front Door resource. The template creates a Front Door profile, a Front Door endpoint with App Configuration as origin, and sets up a route with caching behavior.
 page_type: sample
 products:
 - azure
