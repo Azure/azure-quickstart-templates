@@ -11,10 +11,10 @@
     },
     "adminPasswordOrKey": {
       "type": "securestring",
+      "minLength": 12,
       "metadata": {
-        "description": "SSH Key or password for the Virtual Machine. SSH key is recommended."
-      },
-      "defaultValue": "[concat('Bb1',uniqueString(newGuid()), '!')]"
+        "description": "SSH public key (recommended) or, when authenticationType is password, an administrator password of 12 or more characters. There is no default."
+      }
     },
     "dnsNameForPublicIP": {
       "type": "string",
@@ -54,6 +54,20 @@
         "description": "Type of authentication to use on the Virtual Machine. SSH key is recommended."
       }
     },
+    "adminSourceAddressPrefix": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Source CIDR (for example 203.0.113.4/32) allowed to reach SSH (22) and the BrowserBox ports (8078-8082). Required, no default. Use your own public IP range; do not use * or 0.0.0.0/0."
+      }
+    },
+    "httpSourceAddressPrefix": {
+      "type": "string",
+      "defaultValue": "Internet",
+      "metadata": {
+        "description": "Source allowed to reach HTTP (80), which Let's Encrypt needs for certificate issuance. Defaults to the Internet service tag; narrow it only if you issue certificates another way."
+      }
+    },
     "licenseKey": {
       "type": "securestring",
       "minLength": 1,
@@ -63,24 +77,6 @@
     }
   },
   "variables": {
-    "CentOS_8.5_gen_2": {
-      "version": "latest",
-      "publisher": "OpenLogic",
-      "offer": "CentOS",
-      "sku": "8_5-gen2"
-    },
-    "Ubuntu_22.04_LTS_gen_2": {
-      "version": "latest",
-      "publisher": "Canonical",
-      "offer": "0001-com-ubuntu-server-jammy",
-      "sku": "22_04-lts-gen2"
-    },
-    "RedHat_8_LVM_gen_2": {
-      "version": "latest",
-      "publisher": "RedHat",
-      "offer": "RHEL",
-      "sku": "8-lvm-gen2"
-    },
     "uniqueSuffix": "[uniqueString(resourceGroup().id)]",
     "publicIPAddressNamePrefix": "BrowserBoxPublicIP",
     "virtualNetworkNamePrefix": "BrowserBoxVNet",
@@ -104,7 +100,7 @@
   "resources": [
     {
       "type": "Microsoft.Network/networkSecurityGroups",
-      "apiVersion": "2022-07-01",
+      "apiVersion": "2025-01-01",
       "name": "[variables('networkSecurityGroupName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -116,7 +112,7 @@
               "protocol": "Tcp",
               "access": "Allow",
               "direction": "Inbound",
-              "sourceAddressPrefix": "*",
+              "sourceAddressPrefix": "[parameters('adminSourceAddressPrefix')]",
               "sourcePortRange": "*",
               "destinationAddressPrefix": "*",
               "destinationPortRange": "22"
@@ -129,7 +125,7 @@
               "protocol": "Tcp",
               "access": "Allow",
               "direction": "Inbound",
-              "sourceAddressPrefix": "*",
+              "sourceAddressPrefix": "[parameters('httpSourceAddressPrefix')]",
               "sourcePortRange": "*",
               "destinationAddressPrefix": "*",
               "destinationPortRange": "80"
@@ -142,7 +138,7 @@
               "protocol": "Tcp",
               "access": "Allow",
               "direction": "Inbound",
-              "sourceAddressPrefix": "*",
+              "sourceAddressPrefix": "[parameters('adminSourceAddressPrefix')]",
               "sourcePortRange": "*",
               "destinationAddressPrefix": "*",
               "destinationPortRanges": [
@@ -159,7 +155,7 @@
     },
     {
       "type": "Microsoft.Network/virtualNetworks",
-      "apiVersion": "2022-07-01",
+      "apiVersion": "2025-01-01",
       "name": "[variables('virtualNetworkName')]",
       "location": "[parameters('location')]",
       "dependsOn": [
@@ -186,7 +182,7 @@
     },
     {
       "type": "Microsoft.Network/publicIPAddresses",
-      "apiVersion": "2022-07-01",
+      "apiVersion": "2025-01-01",
       "name": "[variables('publicIPAddressName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -201,7 +197,7 @@
     },
     {
       "type": "Microsoft.Network/networkInterfaces",
-      "apiVersion": "2022-07-01",
+      "apiVersion": "2025-01-01",
       "name": "[variables('nicName')]",
       "location": "[parameters('location')]",
       "dependsOn": [
@@ -228,7 +224,7 @@
     {
       "condition": "[equals(parameters('authenticationType'), 'sshPublicKey')]",
       "type": "Microsoft.Compute/virtualMachines",
-      "apiVersion": "2022-11-01",
+      "apiVersion": "2025-04-01",
       "name": "[variables('vmName')]",
       "location": "[parameters('location')]",
       "dependsOn": [
@@ -279,7 +275,7 @@
     {
       "condition": "[equals(parameters('authenticationType'), 'password')]",
       "type": "Microsoft.Compute/virtualMachines",
-      "apiVersion": "2022-11-01",
+      "apiVersion": "2025-04-01",
       "name": "[variables('vmName')]",
       "location": "[parameters('location')]",
       "dependsOn": [
@@ -292,7 +288,7 @@
         "osProfile": {
           "computerName": "[variables('vmName')]",
           "adminUsername": "[parameters('adminUsername')]",
-          "adminPassword": "[if(equals(parameters('adminPasswordOrKey'), ''), parameters('randomPassword'), parameters('adminPasswordOrKey'))]",
+          "adminPassword": "[parameters('adminPasswordOrKey')]",
           "linuxConfiguration": {
             "disablePasswordAuthentication": false
           }
@@ -323,7 +319,7 @@
     {
       "type": "Microsoft.Compute/virtualMachines/extensions",
       "name": "[variables('scriptName')]",
-      "apiVersion": "2023-03-01",
+      "apiVersion": "2025-04-01",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Compute/virtualMachines', variables('vmName'))]"

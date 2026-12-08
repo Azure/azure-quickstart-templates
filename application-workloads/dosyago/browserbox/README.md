@@ -12,14 +12,14 @@ languages:
 
 [BrowserBox](https://browserbox.io/?utm_source=azure_quickstart&utm_medium=listing&utm_campaign=browserbox) is self-hosted remote browser isolation. It runs a browser on infrastructure you control and streams an interactive view to a modern browser.
 
-This template deploys an Ubuntu 22.04 VM, a public IP address and network security group, then installs and starts BrowserBox using the [public installer](https://docs.browserbox.io/installation/). Azure infrastructure charges and BrowserBox licensing are separate.
+This template deploys an Ubuntu 22.04 VM, a public IP address and network security group, then installs and starts the current BrowserBox release (v21.1.0 or later) using the [public installer](https://docs.browserbox.io/installation/). Azure infrastructure charges and BrowserBox licensing are separate.
 
 ## Before deploying
 
 - Obtain a valid BrowserBox license key, including for evaluation. See the [evaluation options](https://browserbox.io/evaluate).
-- Supply an email address, an administrator username and an SSH public key. The email is used by the installer for terms agreement and certificate setup; by deploying you accept the [BrowserBox terms](https://dosaygo.com/terms.txt) and the applicable Let's Encrypt terms.
+- Supply an email address, an administrator username, an SSH public key and `adminSourceAddressPrefix`, the CIDR of your own network (for example `203.0.113.4/32`) that may reach SSH and the BrowserBox ports. There is no default, and no password is generated: password authentication uses only a password you provide. The email is used by the installer for terms agreement and certificate setup; by deploying you accept the [BrowserBox terms](https://dosaygo.com/terms.txt) and the applicable Let's Encrypt terms.
 - Enter the license key in the secure `licenseKey` parameter. Treat any parameter file containing it as a secret. The key is not included in the template outputs.
-- The default VM size is Standard B2s. Review Azure pricing and restrict inbound access to trusted networks as appropriate. The template permits inbound SSH, HTTP and BrowserBox ports 8078–8082.
+- The default VM size is Standard B2s. Review Azure pricing. The network security group allows SSH (22) and BrowserBox ports 8078–8082 only from `adminSourceAddressPrefix`. HTTP (80), used by Let's Encrypt for certificate issuance, is allowed from `httpSourceAddressPrefix` (default: the `Internet` service tag).
 
 ## Connect
 
