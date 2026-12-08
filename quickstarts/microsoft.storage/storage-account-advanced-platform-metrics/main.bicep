@@ -48,6 +48,6 @@ resource advancedPlatformMetrics 'Microsoft.Storage/storageAccounts/advancedPlat
   }
 }
 
-output storageAccountName string = storageAccount.name
+output deployedStorageAccountName string = storageAccount.name
 output storageAccountId string = storageAccount.id
 output storageAccountBlobEndpoint string = storageAccount.properties.primaryEndpoints.blob

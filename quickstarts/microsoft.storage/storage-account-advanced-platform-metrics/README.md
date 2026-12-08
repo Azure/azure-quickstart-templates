@@ -71,7 +71,7 @@ az bicep build --file main.bicep --outfile azuredeploy.json
 
 ## Usage
 
-The deployment returns `storageAccountName`, `storageAccountId`, and `storageAccountBlobEndpoint`. The blob endpoint is read from the deployed account rather than constructed with a cloud-specific DNS suffix.
+The deployment returns `deployedStorageAccountName`, `storageAccountId`, and `storageAccountBlobEndpoint`. The blob endpoint is read from the deployed account rather than constructed with a cloud-specific DNS suffix.
 
 ### Network access
 
