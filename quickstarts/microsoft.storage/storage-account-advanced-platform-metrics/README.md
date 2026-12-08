@@ -55,9 +55,7 @@ The template defaults to the resource group's location, `Standard_GRS`, and a st
 
 ### Storage account naming
 
-The default name combines `stapm` with the 13-character lowercase alphanumeric result of `uniqueString(resourceGroup().id)`, producing a valid 18-character name. Global uniqueness is still subject to availability in Azure. The parameter's `minLength` and `maxLength` constraints enforce the 3-24 character range. Before passing the name to the storage account resource, the template checks every character against `abcdefghijklmnopqrstuvwxyz0123456789` and uses [`fail()`](https://learn.microsoft.com/azure/azure-resource-manager/bicep/bicep-functions-flow-control#fail) to reject invalid characters with an explicit error. Uppercase letters, punctuation, spaces, and non-ASCII characters are rejected, not silently converted or removed. Azure Storage checks global name availability.
-
-No Checkov checks are suppressed. Checkov 3.4.8 with `pycep-parser` 0.5.1 cannot parse the `range()` and `fail()` functions used by this validation. A Bicep parsing error or an unevaluated ARM expression is not evidence that the naming check passed; use a scanner version that supports these functions when assessing this template.
+The default name combines `stapm` with the 13-character lowercase alphanumeric result of `uniqueString(resourceGroup().id)`, producing a valid 18-character name. The parameter's `minLength` and `maxLength` constraints enforce the 3-24 character range. Azure Storage validates the allowed characters and global name availability during deployment. Invalid names cause deployment to fail; the template passes custom names unchanged rather than silently converting or removing characters. See [Resolve errors for storage account names](https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/error-storage-account-name).
 
 ### Redundancy and template formats
 
