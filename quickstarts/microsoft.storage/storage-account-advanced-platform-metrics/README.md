@@ -1,5 +1,5 @@
 ---
-description: Deploy a StorageV2 account with geo-redundancy by default, default-deny network access without a trusted-service bypass, and advanced platform metrics for all blob containers.
+description: Deploy a StorageV2 account with geo-redundancy by default, default-deny network access with a trusted-service bypass, and advanced platform metrics for all blob containers.
 page_type: sample
 products:
 - azure
@@ -29,7 +29,7 @@ This template deploys a **standard StorageV2 account** with **advanced platform 
 
 ## Sample overview and deployed resources
 
-- **Microsoft.Storage/storageAccounts**: A general-purpose v2 storage account with geo-redundancy by default, the Hot access tier, HTTPS-only access, a minimum TLS version of 1.2, anonymous blob access disabled, and default-deny network access with no trusted-service bypass.
+- **Microsoft.Storage/storageAccounts**: A general-purpose v2 storage account with geo-redundancy by default, the Hot access tier, HTTPS-only access, a minimum TLS version of 1.2, anonymous blob access disabled, and default-deny network access with a trusted-service bypass.
 - **Microsoft.Storage/storageAccounts/advancedPlatformMetrics**: The `ContainerLevelCapacityMetrics` child resource, enabled with an all-container filter.
 
 The template does not create containers or upload data. The all-container rule also applies to containers created after deployment. An empty `filterValues` array represents the all-container selection, as specified in the [resource reference](https://learn.microsoft.com/azure/templates/microsoft.storage/2026-09-01/storageaccounts/advancedplatformmetrics).
@@ -75,7 +75,7 @@ The deployment returns `storageAccountName`, `storageAccountId`, and `storageAcc
 
 ### Network access
 
-The storage firewall explicitly denies data-plane access by default (`networkAcls.defaultAction: Deny`) and disables trusted-service bypass (`networkAcls.bypass: None`). Trusted Azure services do not receive a firewall exception. This metrics-configuration sample does not need to grant clients or trusted services access to blob data.
+The storage firewall denies data-plane access by default (`networkAcls.defaultAction: Deny`) while allowing the trusted Microsoft services exception (`networkAcls.bypass: AzureServices`). Trusted services still require appropriate authorization; this exception does not grant anonymous access or allow all Azure-hosted applications through the firewall.
 
 No client IP rules, virtual network rules, or private endpoints are created. Before creating containers, uploading blobs, or listing data from a client, configure an appropriate [network access rule or private endpoint](https://learn.microsoft.com/azure/storage/common/storage-network-security) and grant the necessary data permissions. Requests from clients without an allowed network path are denied, typically with HTTP 403, even when their credentials are valid.
 

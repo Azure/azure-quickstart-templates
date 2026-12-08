@@ -1,4 +1,4 @@
-metadata description = 'Deploy a geo-redundant StorageV2 account by default with default-deny network access, no trusted-service bypass, and advanced platform metrics enabled for all blob containers.'
+metadata description = 'Deploy a geo-redundant StorageV2 account by default with default-deny network access, trusted-service bypass, and advanced platform metrics enabled for all blob containers.'
 
 @description('Globally unique storage account name containing 3-24 lowercase letters and numbers. Invalid characters cause deployment to fail.')
 @minLength(3)
@@ -31,7 +31,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2026-09-01' = {
     allowBlobPublicAccess: false
     networkAcls: {
       defaultAction: 'Deny'
-      bypass: 'None'
+      bypass: 'AzureServices'
     }
   }
 }
