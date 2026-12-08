@@ -48,14 +48,14 @@ Use the **Deploy to Azure** button above after the sample has been merged, or de
 
 ```azurecli
 az group create --name rg-storage-advanced-metrics --location westeurope
-az deployment group create --resource-group rg-storage-advanced-metrics --name storage-advanced-metrics --template-file main.bicep --parameters @azuredeploy.parameters.json
+az deployment group create --resource-group rg-storage-advanced-metrics --name storage-advanced-metrics --template-file main.bicep --parameters @azuredeploy.parameters.json storageAccountName=<globally-unique-name>
 ```
 
-The template defaults to the resource group's location, `Standard_GRS`, and a storage account name derived from the resource group ID. Optional parameters are `storageAccountName`, `location`, and `storageAccountSku`. Custom account names must contain 3-24 lowercase letters and numbers and be globally unique.
+Replace `<globally-unique-name>` with an available storage account name containing 3-24 lowercase letters and numbers. The template defaults to the resource group's location and `Standard_GRS`. The `storageAccountName` parameter has the example default `stapmexample`; override it because it is not guaranteed to be globally available. Optional parameters are `location` and `storageAccountSku`.
 
 ### Storage account naming
 
-The default name combines `stapm` with the 13-character lowercase alphanumeric result of `uniqueString(resourceGroup().id)`, producing a valid 18-character name. The parameter's `minLength` and `maxLength` constraints enforce the 3-24 character range. Azure Storage validates the allowed characters and global name availability during deployment. Invalid names cause deployment to fail; the template passes custom names unchanged rather than silently converting or removing characters. See [Resolve errors for storage account names](https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/error-storage-account-name).
+The literal example default `stapmexample` meets the naming format, but the template does not generate a globally unique name. Supply an available name when deploying through the portal or CLI. The parameter's `minLength` and `maxLength` constraints enforce the 3-24 character range. Azure Storage validates the allowed characters and global name availability during deployment. Invalid or unavailable names cause deployment to fail; the template passes custom names unchanged rather than silently converting or removing characters. See [Resolve errors for storage account names](https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/error-storage-account-name).
 
 ### Redundancy and template formats
 

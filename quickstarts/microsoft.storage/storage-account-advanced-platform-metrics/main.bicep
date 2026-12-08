@@ -1,9 +1,9 @@
 metadata description = 'Deploy a geo-redundant StorageV2 account by default with default-deny network access, trusted-service bypass, and advanced platform metrics enabled for all blob containers.'
 
-@description('Globally unique storage account name containing 3-24 lowercase letters and numbers. Invalid characters cause deployment to fail.')
+@description('Storage account name containing 3-24 lowercase letters and numbers. Replace the example default with a globally unique name. Invalid characters cause deployment to fail.')
 @minLength(3)
 @maxLength(24)
-param storageAccountName string = 'stapm${uniqueString(resourceGroup().id)}'
+param storageAccountName string = 'stapmexample'
 
 @description('Azure region for the storage account. Advanced platform metrics and the selected SKU must be available in this region.')
 param location string = resourceGroup().location
