@@ -59,7 +59,7 @@ The default name combines `stapm` with the 13-character lowercase alphanumeric r
 
 ### Redundancy and template formats
 
-The SKU choices intentionally cover only standard StorageV2 redundancy options; premium account scenarios are outside this sample's scope. The default `Standard_GRS` replicates data to a secondary region and generally costs more than `Standard_LRS`. Confirm the secondary region meets your data residency requirements. `Standard_LRS` and `Standard_ZRS` remain available for scenarios that do not require cross-region replication, but do not satisfy the geo-redundancy requirement checked by `CKV_AZURE_206`.
+The SKU choices are limited to geo-redundant standard StorageV2 options: `Standard_GRS` (default), `Standard_RAGRS`, `Standard_GZRS`, and `Standard_RAGZRS`. All allowed SKUs replicate data to a secondary region. Locally redundant, zone-redundant-only, and premium account scenarios are outside this sample's scope. Geo-redundant storage generally costs more than locally redundant storage; confirm the secondary region meets your data residency requirements.
 
 Both [main.bicep](main.bicep) and its generated ARM template, [azuredeploy.json](azuredeploy.json), are included. To deploy the JSON template instead, replace `--template-file main.bicep` with `--template-file azuredeploy.json` in the command above.
 

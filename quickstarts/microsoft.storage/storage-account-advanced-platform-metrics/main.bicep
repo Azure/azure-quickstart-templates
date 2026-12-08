@@ -8,12 +8,10 @@ param storageAccountName string = 'stapm${uniqueString(resourceGroup().id)}'
 @description('Azure region for the storage account. Advanced platform metrics and the selected SKU must be available in this region.')
 param location string = resourceGroup().location
 
-@description('Storage redundancy SKU for a standard StorageV2 account. Defaults to geo-redundant storage. LRS and ZRS do not provide cross-region replication. Availability depends on the selected region.')
+@description('Geo-redundant storage SKU for a standard StorageV2 account. Defaults to Standard_GRS. Availability depends on the selected region.')
 @allowed([
-  'Standard_LRS'
   'Standard_GRS'
   'Standard_RAGRS'
-  'Standard_ZRS'
   'Standard_GZRS'
   'Standard_RAGZRS'
 ])
