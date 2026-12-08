@@ -79,11 +79,12 @@ ARM management-plane operations, including deployment and reading the metrics ru
 
 ### Verify the metrics rule
 
-To confirm the metrics configuration, retrieve the deployed account ID and read the child resource:
+To confirm the metrics configuration, list the account's rules with the Azure CLI:
 
-```powershell
-$storageAccountId = az deployment group show --resource-group rg-storage-advanced-metrics --name storage-advanced-metrics --query properties.outputs.storageAccountId.value --output tsv
-az rest --method get --url "https://management.azure.com${storageAccountId}/advancedPlatformMetrics/ContainerLevelCapacityMetrics?api-version=2026-09-01" --query properties
+```azurecli
+az storage advanced-platform-metric list \
+  --resource-group rg-storage-advanced-metrics \
+  --account-name <storage_account_name>
 ```
 
 The response should contain `enabled: true`, `ruleConfig.filterType: AllContainersFilter`, and an empty `ruleConfig.filterValues` array. This confirms rule configuration, not metric emission. Enabling the rule does not imply that metric data is immediately available; after configuring client network access and data permissions, create containers and upload data separately to evaluate container-level capacity metrics.
