@@ -91,3 +91,48 @@ test('CLI fails explicitly on changed templates, invalid JSON, or missing argume
   assert.equal(compare(originalPath, changedPath).status, 1);
   assert.match(compare().stderr, /Usage:/);
 });
+
+test('batch validation requires checked-in JSON to match fresh compiler output',
+  { skip: !process.env.BICEP }, t => {
+    const root = path.join(__dirname, '../..');
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'generated-arm-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'test/bicep/conversions.json'), 'utf8'));
+    manifest.samples = manifest.samples.filter(sample =>
+      sample.baseline === 'test/bicep/availability-set-create-3FDs-20UDs/original.json');
+    assert.equal(manifest.samples.length, 1);
+    const sample = manifest.samples[0];
+    const runner = '.github/scripts/test-bicep-conversions.sh';
+    for (const file of [
+      runner, '.github/scripts/compare-arm-templates.cjs',
+      sample.baseline, `${sample.path}/main.bicep`
+    ]) {
+      const destination = path.join(directory, file);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(path.join(root, file), destination);
+    }
+    fs.writeFileSync(path.join(directory, 'test/bicep/conversions.json'), JSON.stringify(manifest));
+    const gitDirectory = spawnSync('git', ['rev-parse', '--absolute-git-dir'],
+      { cwd: root, encoding: 'utf8' });
+    assert.equal(gitDirectory.status, 0, gitDirectory.stderr);
+    const run = () => spawnSync('bash', [path.join(directory, runner), process.env.BICEP], {
+      encoding: 'utf8', env: { ...process.env, GIT_DIR: gitDirectory.stdout.trim() }
+    });
+
+    const missing = run();
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /azuredeploy\.json is missing or out of date/);
+
+    const checkedIn = path.join(directory, sample.path, 'azuredeploy.json');
+    fs.writeFileSync(checkedIn, baseline);
+    const stale = run();
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /azuredeploy\.json is missing or out of date/);
+
+    const build = spawnSync(process.env.BICEP,
+      ['build', path.join(directory, sample.path, 'main.bicep'), '--outfile', checkedIn],
+      { encoding: 'utf8' });
+    assert.equal(build.status, 0, build.stderr);
+    const matching = run();
+    assert.equal(matching.status, 0, matching.stderr);
+  });

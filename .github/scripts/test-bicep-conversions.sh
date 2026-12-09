@@ -24,6 +24,10 @@ while IFS=$'\t' read -r sample baseline snapshots; do
   "$bicep" format "$sample/main.bicep" --stdout > "$output_dir/formatted.bicep"
   diff -u "$sample/main.bicep" "$output_dir/formatted.bicep"
   "$bicep" build "$sample/main.bicep" --outfile "$output_dir/compiled.json"
+  if ! cmp -s "$output_dir/compiled.json" "$sample/azuredeploy.json"; then
+    echo "$sample/azuredeploy.json is missing or out of date; regenerate it with the pinned Bicep compiler." >&2
+    exit 1
+  fi
   if [[ "$snapshots" == "-" ]]; then
     node .github/scripts/compare-arm-templates.cjs "$baseline" "$output_dir/compiled.json"
   else

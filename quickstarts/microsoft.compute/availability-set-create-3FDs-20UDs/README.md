@@ -7,6 +7,7 @@ products:
 urlFragment: availability-set-create-3FDs-20UDs
 languages:
 - bicep
+- json
 ---
 # Create an Availability Set with 3 Fault Domains
 

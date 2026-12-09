@@ -29,8 +29,8 @@ and no follow-up conversion fixtures are staged.
 
 | Command / check | Result |
 | --- | --- |
-| `BICEP="$bicep" node --test test/scripts/compare-arm-templates.test.cjs test/scripts/snapshot-arm-equivalence.test.cjs` | Passed: 15 tests, none skipped, including real snapshot mutation checks. |
-| `bash .github/scripts/test-bicep-conversions.sh "$bicep"` | Passed: one pilot; baseline provenance, lint, formatting, build, and strict equality. No diagnostics. |
+| `BICEP="$bicep" node --test test/scripts/compare-arm-templates.test.cjs test/scripts/snapshot-arm-equivalence.test.cjs` | Passed: 16 tests, none skipped, including real snapshot mutations and missing/stale checked-in JSON failures. |
+| `bash .github/scripts/test-bicep-conversions.sh "$bicep"` | Passed with an isolated one-entry test manifest: baseline provenance, lint, formatting, build, generated JSON synchronization, and strict equality. No diagnostics. |
 | `bash -n .github/scripts/test-bicep-conversions.sh` | Passed. |
 | Workflow YAML parsing with Ruby YAML | Passed. |
 | Staged scope and baseline audit | Passed: exactly one quickstart, its preserved original, and the tooling/documentation; original matches pinned Git byte-for-byte. |
@@ -48,7 +48,7 @@ be able to reproduce evidence without Azure credentials.
 | Identify proof strength honestly | This contribution registers one strict compiled-template match. Local follow-up work totals 21 strict matches and 26 snapshot-covered conversions; the latter cover 620 scenarios, not every possible input. |
 | Anchor the before state | The current runner verifies preserved originals against the pinned Git revision. For new contributions, also verify newly converted originals against the PR base; a PR-controlled revision alone is insufficient provenance. PR-base enforcement is pending. |
 | Pin the tools | CI uses a checksum-verified Bicep 0.49.2 executable and Node.js 24. |
-| Make results reproducible | The checked-in runner verifies provenance, lint, formatting, compilation, and the selected equivalence gate. Mutation tests reject property, output, and dependency-only changes. |
+| Make results reproducible | The checked-in runner verifies provenance, lint, formatting, compilation, checked-in generated JSON synchronization, and the selected equivalence gate. Tests reject property/output/dependency mutations and missing/stale generated JSON. |
 | Protect baseline review | Never overwrite originals or snapshots to make a conversion pass. Changes to proof tooling, inputs, and baselines require explicit review separately from source cleanup. |
 | Publish reviewer evidence | Recommend a CI summary per changed sample with original revision/blob, gate, scenario count, result, and any diagnostics. Summary/report artifact generation is pending. |
 | Exempt only verified conversions | Recommend waiving deployment evidence only for conversion-only sample diffs with passing equivalence checks for the exact PR head. Parameter files, scripts, prereqs, or behavior changes must retain normal validation. A label, manifest entry, or unchecked assertion is not evidence. CI integration is pending. |
@@ -66,6 +66,7 @@ be able to reproduce evidence without Azure credentials.
 | Snapshot fallback | Snapshots are unnecessary when strict equality passes. Otherwise use multiple simulated inputs and deployment contexts to make accidental equivalence unlikely. |
 | Snapshot coverage | Cover defaults, alternatives, boundaries, conditions, and zero/one/many loop iterations where applicable. Review coverage before conversion. |
 | Baseline integrity | Derive baselines from original JSON, record its source revision, and never regenerate them from converted Bicep to make a check pass. |
+| Checked-in templates | Keep both `main.bicep` and its generated `azuredeploy.json` in the sample. Copy, do not move, the pre-conversion JSON into the proof fixture. The runner rejects missing or stale generated JSON. |
 | Uncertainty | Unsupported evaluation, unexplained differences, or insufficient evidence block conversion. Leave such samples unconverted. Snapshot agreement is evidence for tested inputs, not universal proof. |
 | Style | Follow the [Bicep contribution guidance](README.md#bicep-support) and nearby examples. Use meaningful symbolic names and standard formatting. Preserve public parameter/output names and behavior over cosmetic renaming. |
 | Change boundaries | No API upgrades, default changes, or unrelated modernization. Expand in explicitly requested batches; the second batch adds 10 samples. |
