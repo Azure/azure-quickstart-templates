@@ -81,8 +81,8 @@ Do not run separate format or lint commands; rely on the decompiler for those.
 ## 4. Verify equivalence
 
 Use `"$backup_dir/$sample/azuredeploy.json"` as the original locally.
-CI reads the original at the same sample path from the PR base commit; for push
-events, it uses the commit before the push. Neither mode reads a checked-in
+CI reads the original at the same sample path from the PR base commit.
+Neither mode reads a checked-in
 original fixture or a manifest-selected baseline revision.
 
 Do not overwrite the backup, derive originals from Bicep, or compare generated
@@ -161,16 +161,12 @@ Only after a gate passes:
    `"$bicep" build <sample>/main.bicep --outfile <sample>/azuredeploy.json`.
 3. Add the Bicep README badge and retain both `bicep` and `json` language tags.
    Keep deployment links pointing to the sample's generated JSON.
-4. Register the sample in `.github/scripts/bicep-migration/conversions.json` so CI validates it:
-
-```json
-{
-  "path": "quickstarts/microsoft.example/example"
-}
-```
-
-For snapshot-covered conversions, also set
-`"snapshots": "test/bicep/microsoft.example/example/snapshots"`.
+4. No manifest or shared registration file is needed. CI discovers additions of
+   `quickstarts/<provider>/<sample>/main.bicep` where the base commit already
+   contains `azuredeploy.json`. Entirely new samples retain normal validation.
+   If strict equality fails, the runner looks for cases and expected snapshots
+   under `test/bicep/<provider>/<sample>/snapshots/`. Different samples have
+   independent evidence folders, so concurrent batches do not edit shared data.
 
 Run the shared validation before accepting the batch:
 
@@ -179,10 +175,12 @@ bash .github/scripts/bicep-migration/test-bicep-conversions.sh \
   "$bicep" --original-root "$backup_dir"
 ```
 
-The backup root must contain every manifest sample at its repository-relative
-path. For previously converted entries, back up their current folders too.
-The runner checks compilation, checked-in JSON synchronization, and the selected
-equivalence gate for every entry. It does not run separate format/lint commands.
+The runner discovers local conversions where a backed-up folder has
+`azuredeploy.json` but no `main.bicep`, and the working folder now has `main.bicep`.
+Back up every selected sample before converting it, preserving repository-relative
+paths. It checks compilation, checked-in JSON synchronization, and strict equality
+with snapshot fallback for each discovered conversion. It does not run separate
+format/lint commands.
 CI instead passes `--base-ref "$BASE_REVISION"`, which reads originals from Git
 and fails if the base commit or an original template is unavailable.
 If verification fails, do not register the candidate as accepted or leave its
@@ -190,9 +188,15 @@ generated output replacing the original sample.
 
 ## 6. Report the evidence
 
-Use the repository PR template. Include source changes, generated JSON, the
-manifest, and any snapshot inputs/expectations. Do not check in temporary backups
+Use the repository PR template. Include source changes, generated JSON, and any
+snapshot inputs/expectations. Do not check in temporary backups
 or copies of original templates; CI reproduces the before state from Git.
+
+Prefix direct-conversion PR titles with `[Bicep Migration] `, for example
+`[Bicep Migration] Convert Compute Gallery to Bicep`. This explicitly opts into
+the migration validation path. PRs without that exact prefix use normal
+contribution validation, including conversions bundled with behavior changes.
+Do not use the prefix for behavior-changing work.
 
 Report strict matches separately from snapshot-covered conversions. Include
 source revision, scenario counts and coverage limits, exact validation commands
@@ -200,5 +204,10 @@ and results, warnings, and blocked candidates. Partial completion is preferable
 to weakening the gate.
 
 Existing deployment and multi-sample CI policies are not automatically bypassed
-by this skill. Report conflicting gates; do not invent metadata, use a label as
-proof, or silently change general policies.
+by this skill. Validate Sample Contributions excludes a discovered conversion only
+when the PR has the required title prefix, equivalence passes for the PR head,
+and its changes are limited to adding
+`main.bicep`, regenerating `azuredeploy.json`, and optionally updating `README.md`.
+Other sample changes retain normal validation. The separate ADX deployment
+workflow is unchanged. Report conflicting gates; do not invent metadata or use
+a label as proof.

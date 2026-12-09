@@ -1,19 +1,11 @@
 name: Bicep conversion equivalence
 
 on:
-  pull_request:
-    paths:
-      - '.github/scripts/bicep-migration/**'
-      - '.github/workflows/bicep-conversion-equivalence.yml'
-      - 'test/bicep/**'
-      - 'quickstarts/**'
-  push:
-    branches: [master, main]
-    paths:
-      - '.github/scripts/bicep-migration/**'
-      - '.github/workflows/bicep-conversion-equivalence.yml'
-      - 'test/bicep/**'
-      - 'quickstarts/**'
+  workflow_call:
+    outputs:
+      verified_samples:
+        description: Conversion-only samples with passing equivalence checks
+        value: ${{ jobs.conversions.outputs.verified_samples }}
 
 permissions:
   contents: read
@@ -21,9 +13,13 @@ permissions:
 jobs:
   conversions:
     runs-on: ubuntu-latest
+    outputs:
+      verified_samples: ${{ steps.verified.outputs.samples }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -57,3 +53,12 @@ jobs:
         env:
           BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash .github/scripts/bicep-migration/test-bicep-conversions.sh "$RUNNER_TEMP/bicep" --base-ref "$BASE_REVISION"
+
+      - name: Report verified conversion-only samples
+        id: verified
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          samples=$(node .github/scripts/bicep-migration/list-conversion-only-samples.cjs "$BASE_REVISION")
+          echo "samples=$samples" >> "$GITHUB_OUTPUT"
+          echo "Verified conversion-only samples: $samples" >> "$GITHUB_STEP_SUMMARY"
