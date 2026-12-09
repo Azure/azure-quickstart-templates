@@ -1,168 +1,204 @@
 ---
 name: convert-quickstarts-to-bicep
-description: Convert a bounded batch of JSON-only Azure quickstarts to idiomatic Bicep, preserve original baselines, prove equivalence, and update the migration checklist.
+description: Convert batches of JSON-only Azure quickstarts to idiomatic Bicep, preserving original templates and verifying equivalence before accepting each conversion.
 ---
 
 # Convert quickstarts to Bicep
 
-Use this workflow for additional batches in this repository. Read
-`1-CONTRIBUTION-GUIDE/bicep-migration.md`, the Bicep section of
-`1-CONTRIBUTION-GUIDE/README.md`, and the current equivalence scripts before starting.
-The checklist is the persistent record of decisions, counts, warnings, and blockers.
+Used to perform a one-time migration of ARM Template samples to Bicep, with guardrails to ensure the pre-conversion and post-conversion artifacts are semantically equivalent.
 
-## Scope and stopping rules
+For this migration only, check in generated `azuredeploy.json` alongside
+`main.bicep`, overriding the contribution guide's instruction to omit it.
+Do not change the general contribution guide. Accepted equivalence evidence
+replaces live deployment evidence for this migration; do not fabricate metadata.
 
-- Treat the requested batch size as a target, never a reason to weaken evidence.
-- Select JSON-only sample roots with adjacent `metadata.json`, `README.md`, and
-  `azuredeploy.json`, but no `main.bicep`. Do not mistake prereqs for separate samples.
-- Start with a small ranked shortlist. Reuse recorded results for unchanged
-  candidates instead of repeatedly decompiling every remaining sample.
-- Stop and report partial completion when equivalence cannot be established.
-  Leave blocked samples unchanged and record the precise mismatch.
-- Do not deploy to Azure or invent deployment metadata. Accepted equivalence
-  evidence replaces deployment evidence for this migration.
+## 1. Select a bounded batch
 
-## Preserve the original before conversion
+Inspect the worktree and preserve unrelated changes. Choose quickstart sample
+folders containing `azuredeploy.json`, `metadata.json`, and `README.md`, but no
+`main.bicep`. Do not treat prereq templates as separate samples. Ask the user to pick a set of samples to convert.
 
-1. Inspect the worktree and preserve unrelated changes.
-2. Record the original Git revision and sample path. Copy the original JSON
-   byte-for-byte to a unique `test/bicep/` baseline directory. Do not move it:
-   the sample must retain a checked-in, generated `azuredeploy.json`.
-3. Verify that the copy matches `git show <revision>:<sample>/azuredeploy.json`.
-   For a new contribution, also compare it with the original on the PR base:
-   a contributor-selected revision alone does not establish that the PR
-   preserves the template it replaces.
-4. Add the sample and baseline paths to `test/bicep/conversions.json`.
-   Its current `baselineRevision` is shared by every entry. Do not change that
-   revision to accommodate one new sample without revalidating all existing
-   baselines. If the new original differs at that revision, report the limitation
-   and establish per-entry provenance before proceeding.
+Start with simple candidates. Reuse earlier findings for unchanged candidates
+instead of repeatedly scanning or decompiling the entire repository.
 
-Never generate an "original" baseline from decompiled Bicep, and never update an
-original or snapshot baseline to make a failing conversion pass.
+Use Node.js 24, Git, jq, and the checksum-verified Bicep executable pinned in
+`.github/workflows/bicep-conversion-equivalence.yml`. Use a task-local compiler;
+do not replace the shared installation. In the commands below, `$bicep` is its
+absolute path. Run commands from the repository root.
+Set `$sample` to a selected sample's repository-relative path, such as
+`quickstarts/microsoft.compute/availability-set-create-3FDs-20UDs`.
 
-## Convert and follow repository style
+## 2. Back up the original folder for diffing
 
-Use the standalone compiler version and checksum pinned in
-`.github/workflows/bicep-conversion-equivalence.yml`; do not upgrade the shared
-installation. Work in a task-local directory when trying candidates.
+Before changing a sample, copy its entire folder to a unique temporary location
+outside the repository. Include nested files and hidden files so the backup
+captures the complete before state.
 
 ```sh
-bicep decompile <sample>/azuredeploy.json --outfile <temporary-directory>/main.bicep
+backup_dir=$(mktemp -d)
+mkdir -p "$backup_dir/$(dirname "$sample")"
+cp -Rp "$sample" "$backup_dir/$sample"
 ```
 
-Inspect the result, not just its build status:
+Keep the backup unchanged and record which sample it belongs to. After conversion,
+diff the original and updated folders to review the full set of changes.
 
-- Use descriptive, short camel-case resource symbols, decorators, standard
-  declaration order, and Bicep formatting.
-- Preserve public parameter/output names, descriptions, constraints, defaults,
-  API versions, resource properties, and existing behavior.
-- Do not fix spelling, modernize APIs, or change security settings during conversion.
-- Preserve an explicit `concat` when necessary for strict emitted-expression
-  equality. Do not replace it with interpolation merely to remove a lint warning.
-- Keep warnings visible and explain necessary style exceptions in the checklist.
-  Missing original parameter descriptions cannot be invented without changing
-  parameter metadata.
+For a batch, create one backup root and repeat the folder copy for each sample,
+preserving repository-relative paths. The backup is temporary, not a checked-in
+artifact. It supports folder diffs and supplies the original `azuredeploy.json`
+for local equivalence checks. Do not move or remove the working sample folder.
+Delete only the task-created backup once validation and review are complete.
 
-For example, `concat(galleryName, '/', imageName)` can preserve the original ARM
-expression, while `'${galleryName}/${imageName}'` may emit a different `format`
-expression. Neither a successful build nor a cleaner-looking source proves equality.
+## 3. Convert without changing behavior
 
-## Gate A: strict equality first
-
-Build to temporary output, outside the sample directory:
+Decompile into temporary storage:
 
 ```sh
-bicep build <candidate>/main.bicep --outfile <temporary-directory>/compiled.json
-node .github/scripts/compare-arm-templates.cjs \
-  <baseline>/original.json <temporary-directory>/compiled.json
+"$bicep" decompile <sample>/azuredeploy.json --outfile <temporary-directory>/main.bicep
 ```
 
-This gate ignores JSON formatting, object-key order, and narrowly allowlisted
-root Bicep generator metadata only. It preserves array order and exact numeric
-tokens. Do not add general normalization, ignore casing, drop empty sections,
-or suppress differences to increase the acceptance count.
+After decompiling, refactor the Bicep code to match the style of the other .bicep files in this repo, but while preserving user-observable meaning.
 
-If it passes, no snapshots are needed. Record this as **strict equality**.
+Follow nearby Bicep conventions: meaningful camel-case resource symbols,
+decorators, declaration order, and standard formatting.
 
-## Gate B: reviewed multi-input snapshots
+Preserve public parameter/output names, descriptions, constraints, defaults,
+API versions, resource properties, and dependencies. Do not fix typos, add
+missing descriptions, upgrade APIs, or modernize security settings in this
+migration. Keep existing warnings visible and explain necessary exceptions.
 
-Use this fallback only when strict equality fails for a reviewed, understood
-representation difference. Read `.github/scripts/snapshot-arm-equivalence.cjs`
-for its actual supported shapes and rejection rules.
+Prefer idiomatic Bicep where it preserves equivalence. For example, retain
+`concat(galleryName, '/', imageName)` if interpolation would emit a different
+ARM expression and prevent strict equality.
 
-1. Specify synthetic, nonsecret cases before changing the original. Include
-   omitted defaults, explicit overrides, alternatives, allowed values, relevant
-   boundaries, and at least two distinct deployment contexts.
-2. Use valid, representative inputs. Distinguish similarly named parameters:
-   assigning both gallery and image names the same value can hide a swap.
-   Perturb such parameters independently, not only together.
-3. Cover Boolean combinations and zero/one/many array inputs where relevant.
-   If branches or evaluation cannot be adequately covered, block the conversion.
-4. Store cases in `<baseline>/snapshots/cases.json`. Each case has a unique name,
-   a `parameters` object, and an explicit `context` containing `tenantId`,
-   `subscriptionId`, `resourceGroup`, `location`, and `deploymentName`.
-5. Generate new baselines using the original JSON, never the converted template:
+After refactoring, verify it still builds with:
+```sh
+"$bicep" build <temporary-directory>/main.bicep
+```
+
+Do not run separate format or lint commands; rely on the decompiler for those.
+
+## 4. Verify equivalence
+
+Use `"$backup_dir/$sample/azuredeploy.json"` as the original locally.
+CI reads the original at the same sample path from the PR base commit; for push
+events, it uses the commit before the push. Neither mode reads a checked-in
+original fixture or a manifest-selected baseline revision.
+
+Do not overwrite the backup, derive originals from Bicep, or compare generated
+output with itself. Keep the sample's original JSON unchanged until verification
+is complete.
+
+### First choice: strict compiled-template equality
 
 ```sh
-node .github/scripts/snapshot-arm-equivalence.cjs \
-  <baseline>/original.json <temporary-directory>/compiled.json \
-  <baseline>/snapshots/cases.json <pinned-bicep> --create-baselines
+node .github/scripts/bicep-migration/compare-arm-templates.cjs \
+  "$backup_dir/$sample/azuredeploy.json" <temporary-directory>/main.json
 ```
 
-Baseline creation refuses to overwrite an existing snapshot. Normal validation
-omits `--create-baselines` and leaves committed fixtures unchanged.
+If this passes, no snapshots are needed. The comparison ignores formatting,
+object-key order, and narrowly allowlisted root Bicep generator metadata only.
+Array order, numeric tokens, expression strings, casing, and all other values
+must match. Do not normalize additional differences to force a pass.
 
-The helper independently checks parameter/output contracts, functions, content
-version, and user metadata. It adds a synthetic output for resource identities
-and dependency edges because native snapshots omit dependencies. Only synthetic
-edge order is canonicalized; resource data and user output arrays retain order.
-Diagnostics, unresolved values, incomplete resource prediction, unsupported
-scopes/shapes, and lossy numeric parsing are blockers.
+### Fallback: reviewed multi-input snapshots
 
-Add the snapshots directory to the manifest entry:
+Use snapshots only for understood representation differences that fail the
+strict check. Read `snapshot-arm-equivalence.cjs` for supported template shapes.
+Unsupported evaluation or unexplained differences block the conversion.
+
+Define `<snapshots>` as `test/bicep/<provider>/<sample>/snapshots`.
+Create `<snapshots>/cases.json` with at least three distinct scenarios
+across at least two deployment contexts. Its shape is:
 
 ```json
 {
-  "path": "quickstarts/microsoft.example/example",
-  "baseline": "test/bicep/microsoft.example/example/original.json",
-  "snapshots": "test/bicep/microsoft.example/example/snapshots"
+  "cases": [
+    {
+      "name": "defaults-eastus",
+      "parameters": {},
+      "context": {
+        "tenantId": "11111111-1111-1111-1111-111111111111",
+        "subscriptionId": "22222222-2222-2222-2222-222222222222",
+        "resourceGroup": "migration-rg",
+        "location": "eastus",
+        "deploymentName": "migration"
+      }
+    }
+  ]
 }
 ```
 
-Record this as **snapshot-covered equivalence**, with the exact scenario count
-and limitations. Multiple matching snapshots are evidence for those inputs,
-not universal proof for every possible deployment.
+The example shows one case; add alternatives and another context before running.
+Use synthetic, valid inputs covering omitted defaults, explicit overrides,
+allowed values, boundaries, and relevant Boolean/array variations. Vary similar
+parameters independently: identical gallery and image names could hide a swap.
+If meaningful coverage is not possible, leave the sample unchanged.
 
-## Finish and validate a coherent batch
-
-- Only after a gate passes, add the reviewed `main.bicep` and generate the
-  sample's `azuredeploy.json` with the pinned compiler. Check in both files.
-  Keep the separate, byte-for-byte original under `test/bicep/`; never overwrite
-  that proof fixture with generated output.
-- Update the sample README's Bicep badge and retain both Bicep and JSON language
-  tags. Keep deployment links targeting the checked-in generated JSON.
-- The batch runner requires the checked-in `azuredeploy.json` to match fresh
-  compiler output byte-for-byte, in addition to the selected equivalence gate.
-- Update the checklist table with gate, provenance, coverage, warnings, actual
-  commands/results, blocked candidates, and accurate inventory counts.
-- Do not rerun expensive snapshot suites for documentation-only edits. For code
-  changes, run the smallest relevant tests, then the batch runner where needed:
+Create new expected snapshots from the original JSON:
 
 ```sh
-BICEP=<pinned-bicep> node --test \
-  test/scripts/compare-arm-templates.test.cjs \
-  test/scripts/snapshot-arm-equivalence.test.cjs
-bash .github/scripts/test-bicep-conversions.sh <pinned-bicep>
+node .github/scripts/bicep-migration/snapshot-arm-equivalence.cjs \
+  "$backup_dir/$sample/azuredeploy.json" <temporary-directory>/main.json \
+  <snapshots>/cases.json "$bicep" --create-baselines
 ```
 
-Verify meaningful negative cases when extending the gate: property, output, or
-dependency mutations must fail without modifying baselines.
+Creation refuses to overwrite existing snapshots. Subsequent validation omits
+`--create-baselines` and compares both original and compiled results with the
+committed expectations.
 
-For PRs, inspect and preserve the repository PR template. Include the checklist,
-manifest, immutable originals, source changes, and reproducible validation
-results. Clearly separate strict matches, snapshot-covered matches, and blockers.
-General deployment/multi-sample CI currently has separate gates; a manifest
-entry or PR label is not sufficient to bypass them. Any exemption must be tied
-to verified conversion-only changes and a successful equivalence check for the
-exact PR head.
+The helper also checks contracts and evaluates synthetic resource/dependency
+outputs, since native snapshots omit dependency edges. Diagnostics, unresolved
+expressions, incomplete predictions, and unsupported shapes are blockers.
+Snapshot agreement is evidence for the tested inputs, not universal proof.
+
+## 5. Register and finish accepted conversions
+
+Only after a gate passes:
+
+1. Put the reviewed `main.bicep` (and any files it depends on) in the sample.
+2. Generate its checked-in JSON with the pinned compiler:
+   `"$bicep" build <sample>/main.bicep --outfile <sample>/azuredeploy.json`.
+3. Add the Bicep README badge and retain both `bicep` and `json` language tags.
+   Keep deployment links pointing to the sample's generated JSON.
+4. Register the sample in `.github/scripts/bicep-migration/conversions.json` so CI validates it:
+
+```json
+{
+  "path": "quickstarts/microsoft.example/example"
+}
+```
+
+For snapshot-covered conversions, also set
+`"snapshots": "test/bicep/microsoft.example/example/snapshots"`.
+
+Run the shared validation before accepting the batch:
+
+```sh
+bash .github/scripts/bicep-migration/test-bicep-conversions.sh \
+  "$bicep" --original-root "$backup_dir"
+```
+
+The backup root must contain every manifest sample at its repository-relative
+path. For previously converted entries, back up their current folders too.
+The runner checks compilation, checked-in JSON synchronization, and the selected
+equivalence gate for every entry. It does not run separate format/lint commands.
+CI instead passes `--base-ref "$BASE_REVISION"`, which reads originals from Git
+and fails if the base commit or an original template is unavailable.
+If verification fails, do not register the candidate as accepted or leave its
+generated output replacing the original sample.
+
+## 6. Report the evidence
+
+Use the repository PR template. Include source changes, generated JSON, the
+manifest, and any snapshot inputs/expectations. Do not check in temporary backups
+or copies of original templates; CI reproduces the before state from Git.
+
+Report strict matches separately from snapshot-covered conversions. Include
+source revision, scenario counts and coverage limits, exact validation commands
+and results, warnings, and blocked candidates. Partial completion is preferable
+to weakening the gate.
+
+Existing deployment and multi-sample CI policies are not automatically bypassed
+by this skill. Report conflicting gates; do not invent metadata, use a label as
+proof, or silently change general policies.

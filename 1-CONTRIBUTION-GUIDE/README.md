@@ -113,10 +113,8 @@ The target scope itself should not be created by the sample unless the creation 
 
 We encourage new samples to be written directly in [Bicep](https://docs.microsoft.com/azure/azure-resource-manager/bicep/overview) and encourage existing samples to be converted to support Bicep.
 
-For the incremental conversion effort, see the [Bicep migration checklist](bicep-migration.md) for equivalence requirements, decisions, and current progress.
-
 1. The bicep file must be named **main.bicep**
-1. The generated **azuredeploy.json** must also be checked in alongside **main.bicep** and kept in sync with compiler output.
+1. The **azuredeploy.json** must **not** be included in the PR as it will be built automatically when the sample is merged.
 1. The [**README.md**](sample-README.md) file must include a link to the bicep badge
 1. The parameter file must still be named **azuredeploy.parameters.json**
 

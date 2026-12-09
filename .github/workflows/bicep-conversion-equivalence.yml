@@ -3,23 +3,15 @@ name: Bicep conversion equivalence
 on:
   pull_request:
     paths:
-      - '.github/scripts/compare-arm-templates.cjs'
-      - '.github/scripts/snapshot-arm-equivalence.cjs'
-      - '.github/scripts/test-bicep-conversions.sh'
+      - '.github/scripts/bicep-migration/**'
       - '.github/workflows/bicep-conversion-equivalence.yml'
-      - 'test/scripts/compare-arm-templates.test.cjs'
-      - 'test/scripts/snapshot-arm-equivalence.test.cjs'
       - 'test/bicep/**'
       - 'quickstarts/**'
   push:
     branches: [master, main]
     paths:
-      - '.github/scripts/compare-arm-templates.cjs'
-      - '.github/scripts/snapshot-arm-equivalence.cjs'
-      - '.github/scripts/test-bicep-conversions.sh'
+      - '.github/scripts/bicep-migration/**'
       - '.github/workflows/bicep-conversion-equivalence.yml'
-      - 'test/scripts/compare-arm-templates.test.cjs'
-      - 'test/scripts/snapshot-arm-equivalence.test.cjs'
       - 'test/bicep/**'
       - 'quickstarts/**'
 
@@ -38,12 +30,17 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Fetch the original baseline revision
+      - name: Fetch the comparison base
         shell: bash
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          baseline_revision=$(jq -er '.baselineRevision' test/bicep/conversions.json)
-          git fetch --no-tags --depth=1 origin "$baseline_revision"
+          if [[ ! "$BASE_REVISION" =~ ^[0-9a-f]{40}$ || "$BASE_REVISION" == "0000000000000000000000000000000000000000" ]]; then
+            echo "No valid comparison base is available for this event." >&2
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_REVISION"
 
       - name: Install pinned Bicep CLI
         shell: bash
@@ -56,8 +53,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/bicep"
           "$RUNNER_TEMP/bicep" --version
 
-      - name: Test equality gates and real snapshot mutations
-        run: BICEP="$RUNNER_TEMP/bicep" node --test test/scripts/compare-arm-templates.test.cjs test/scripts/snapshot-arm-equivalence.test.cjs
-
-      - name: Verify baselines, generated JSON, style, and equivalence
-        run: bash .github/scripts/test-bicep-conversions.sh "$RUNNER_TEMP/bicep"
+      - name: Verify generated JSON and equivalence against the base
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/bicep-migration/test-bicep-conversions.sh "$RUNNER_TEMP/bicep" --base-ref "$BASE_REVISION"
