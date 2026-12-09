@@ -107,7 +107,10 @@ Use snapshots only for understood representation differences that fail the
 strict check. Read `snapshot-arm-equivalence.cjs` for supported template shapes.
 Unsupported evaluation or unexplained differences block the conversion.
 
-Define `<snapshots>` as `test/bicep/<provider>/<sample>/snapshots`.
+Define `<snapshots>` as
+`.github/scripts/bicep-migration/snapshots/<provider>/<sample>`.
+Snapshot inputs and expectations live under `.github/` so changes receive the
+same careful review as the migration validation scripts.
 Create `<snapshots>/cases.json` with at least three distinct scenarios
 across at least two deployment contexts. Its shape is:
 
@@ -165,7 +168,7 @@ Only after a gate passes:
    `quickstarts/<provider>/<sample>/main.bicep` where the base commit already
    contains `azuredeploy.json`. Entirely new samples retain normal validation.
    If strict equality fails, the runner looks for cases and expected snapshots
-   under `test/bicep/<provider>/<sample>/snapshots/`. Different samples have
+   under `.github/scripts/bicep-migration/snapshots/<provider>/<sample>/`. Different samples have
    independent evidence folders, so concurrent batches do not edit shared data.
 
 Run the shared validation before accepting the batch:

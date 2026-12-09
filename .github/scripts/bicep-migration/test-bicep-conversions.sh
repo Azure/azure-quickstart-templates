@@ -60,7 +60,7 @@ while IFS= read -r sample; do
   if node .github/scripts/bicep-migration/compare-arm-templates.cjs "$output_dir/azuredeploy.json" "$output_dir/compiled.json"; then
     :
   else
-    snapshots="test/bicep/${sample#quickstarts/}/snapshots"
+    snapshots=".github/scripts/bicep-migration/snapshots/${sample#quickstarts/}"
     if [[ ! -f "$snapshots/cases.json" ]]; then
       echo "Strict equality failed and no snapshot cases exist at $snapshots/cases.json." >&2
       exit 1
