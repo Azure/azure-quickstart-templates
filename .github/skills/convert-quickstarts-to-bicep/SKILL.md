@@ -38,6 +38,14 @@ an unpinned compiler. If an upgrade is necessary, update the download checksum
 and runner version check together, regenerate affected compiled JSON, and
 revalidate snapshot cases against the originals.
 
+When available, the Bicep MCP server can provide much faster equivalents to the
+Bicep CLI commands below, such as decompilation and compilation. Discover its
+available tools and use them instead of spawning the CLI for each iteration,
+keeping generated files in temporary storage and retaining diagnostics. If its
+compiler version differs from the pin or cannot be verified, use it for iteration
+only; generate the final checked-in JSON and run the shared validation with the
+pinned CLI. MCP use does not replace the equivalence checks or shared runner.
+
 ### Inventory prerequisites and other templates
 
 Inspect the entire sample, including `prereqs/`, before converting. Do not assume
