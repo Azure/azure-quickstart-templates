@@ -7,7 +7,7 @@ function fixture() {
     $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
     contentVersion: '1.0.0.0',
     parameters: {
-      password: { type: 'securestring', defaultValue: 'default-must-not-be-evaluated', minLength: 8 },
+      password: { type: 'securestring', defaultValue: 'PLACEHOLDER_SECURE_DEFAULT', minLength: 8 },
       credentials: { type: 'secureobject', metadata: { description: 'Fixture credentials' } },
       name: { type: 'string', defaultValue: 'sample' }
     },
@@ -19,7 +19,10 @@ function fixture() {
   return {
     original, compiled: structuredClone(original), names: ['password', 'credentials'],
     cases: ['alpha', 'beta', 'gamma'].map(name => ({
-      name, parameters: { password: `Synthetic-${name}-123!`, credentials: { token: `synthetic-${name}` } }
+      name, parameters: {
+        password: 'PLACEHOLDER_SECURE_VALUE',
+        credentials: { token: 'PLACEHOLDER_SECURE_VALUE' }
+      }
     }))
   };
 }
@@ -71,7 +74,7 @@ test('checks original contracts before changing secure types or removing default
   assert.throws(() => prepareSnapshotTemplates(data.original, data.compiled, data.cases, data.names),
     /Parameter contracts differ/);
   data.compiled = structuredClone(data.original);
-  data.compiled.parameters.password.defaultValue = 'different-default';
+  data.compiled.parameters.password.defaultValue = 'PLACEHOLDER_DIFFERENT_SECURE_DEFAULT';
   assert.throws(() => prepareSnapshotTemplates(data.original, data.compiled, data.cases, data.names),
     /Parameter contracts differ/);
 });

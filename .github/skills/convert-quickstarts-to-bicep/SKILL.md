@@ -171,7 +171,11 @@ parameters, add `"syntheticSecureParameters": ["password", "credentials"]` along
 `cases`, listing every secure parameter and no others. This is an explicit
 declaration that their fixture values are synthetic, not a way to supply real
 credentials. Every scenario must override every secure parameter with a synthetic
-value of the correct type, even if the original declares a default.
+value of the correct type, even if the original declares a default. Always use
+obvious placeholders: `PLACEHOLDER_SECURE_VALUE` for secure strings and, for
+example, `{ "token": "PLACEHOLDER_SECURE_VALUE" }` for secure objects. Keep secure
+fixture values constant across scenarios; varying them does not need coverage.
+Vary non-secure inputs to provide the required distinct scenarios instead.
 
 The helper checks the unchanged original and compiled contracts first, then
 evaluates temporary copies with those parameters made non-secure and their
