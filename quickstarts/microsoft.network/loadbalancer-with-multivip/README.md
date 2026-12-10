@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: loadbalancer-with-multivip
 languages:
+- bicep
 - json
 ---
 # Load Balancer with 2 VIPs, each with one LB rule
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/loadbalancer-with-multivip/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/loadbalancer-with-multivip/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/loadbalancer-with-multivip/PublicDeployment.svg)

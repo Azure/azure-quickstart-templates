@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "4077194155979962376"
+    }
+  },
   "parameters": {
     "projectName": {
       "type": "string",
@@ -36,15 +43,15 @@
     }
   },
   "variables": {
-    "vNetName": "[concat(parameters('projectName'), '-vnet')]",
+    "vNetName": "[format('{0}-vnet', parameters('projectName'))]",
     "vNetAddressPrefixes": "10.0.0.0/16",
     "vNetSubnetName": "default",
     "vNetSubnetAddressPrefix": "10.0.0.0/24",
-    "vmName": "[concat(parameters('projectName'), '-vm')]",
-    "publicIPAddressName": "[concat(parameters('projectName'), '-ip')]",
-    "networkInterfaceName": "[concat(parameters('projectName'), '-nic')]",
-    "networkSecurityGroupName": "[concat(parameters('projectName'), '-nsg')]",
-    "networkSecurityGroupName2": "[concat(variables('vNetSubnetName'), '-nsg')]"
+    "vmName": "[format('{0}-vm', parameters('projectName'))]",
+    "publicIPAddressName": "[format('{0}-ip', parameters('projectName'))]",
+    "networkInterfaceName": "[format('{0}-nic', parameters('projectName'))]",
+    "networkSecurityGroupName": "[format('{0}-nsg', parameters('projectName'))]",
+    "networkSecurityGroupName2": "[format('{0}-nsg', variables('vNetSubnetName'))]"
   },
   "resources": [
     {
@@ -84,7 +91,6 @@
       }
     },
     {
-      "comments": "Simple Network Security Group for subnet [variables('vNetSubnetName')]",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2020-05-01",
       "name": "[variables('networkSecurityGroupName2')]",
@@ -112,9 +118,6 @@
       "apiVersion": "2020-05-01",
       "name": "[variables('vNetName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName2'))]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -132,18 +135,16 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName2'))]"
+      ]
     },
     {
       "type": "Microsoft.Network/networkInterfaces",
       "apiVersion": "2020-05-01",
       "name": "[variables('networkInterfaceName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNetName'))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -159,16 +160,18 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNetName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachines",
       "apiVersion": "2021-11-01",
       "name": "[variables('vmName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkInterfaces', variables('networkInterfaceName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -181,7 +184,7 @@
             "ssh": {
               "publicKeys": [
                 {
-                  "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+                  "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
                   "keyData": "[parameters('adminPublicKey')]"
                 }
               ]
@@ -206,7 +209,10 @@
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('networkInterfaceName'))]"
+      ]
     }
   ]
 }
