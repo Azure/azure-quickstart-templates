@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 2.1.0 - 2026-12-10
+
+### Changed
+
+- Template
+  - Value `Subscription-Latest` for parameter `sharePointVersion` now installs the December 2026 update for SharePoint Subscription (KB5002953)
+
 ## 2.0.0 - 2026-11-23
 
 ### Changed
