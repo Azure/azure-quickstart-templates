@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "14191681008808854469"
+    }
+  },
   "parameters": {
     "eventHubNewOrExisting": {
       "type": "string",
@@ -12,9 +19,9 @@
     "eventHubResourceGroup": {
       "type": "string",
       "defaultValue": "[resourceGroup().name]",
-        "metadata": {
-          "description": "If you have an existing Event Hub provide the Resource Group name here."
-        }
+      "metadata": {
+        "description": "If you have an existing Event Hub provide the Resource Group name here."
+      }
     },
     "eventHubNamespaceName": {
       "type": "string",
@@ -39,8 +46,8 @@
     },
     "environmentName": {
       "type": "string",
-      "maxLength": 90,
       "defaultValue": "tsiquickstart",
+      "maxLength": 90,
       "metadata": {
         "description": "Name of the environment. The name cannot include:   '<', '>', '%', '&', ':', '\\', '?', '/' and any control characters. All other characters are allowed."
       }
@@ -56,7 +63,10 @@
     "environmentSkuName": {
       "type": "string",
       "defaultValue": "S1",
-      "allowedValues": ["S1", "S2"],
+      "allowedValues": [
+        "S1",
+        "S2"
+      ],
       "metadata": {
         "description": "The name of the sku. For more information, see https://azure.microsoft.com/pricing/details/time-series-insights/"
       }
@@ -150,9 +160,9 @@
   "resources": [
     {
       "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
+      "type": "Microsoft.EventHub/namespaces",
       "apiVersion": "2021-01-01-preview",
       "name": "[parameters('eventHubNamespaceName')]",
-      "type": "Microsoft.EventHub/namespaces",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard"
@@ -160,45 +170,51 @@
       "properties": {
         "isAutoInflateEnabled": true,
         "maximumThroughputUnits": 20
+      }
+    },
+    {
+      "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
+      "type": "Microsoft.EventHub/namespaces/eventhubs",
+      "apiVersion": "2017-04-01",
+      "name": "[format('{0}/{1}', parameters('eventHubNamespaceName'), parameters('eventHubName'))]",
+      "properties": {
+        "messageRetentionInDays": 7,
+        "partitionCount": 4
       },
-      "resources": [
-        {
-          "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
-          "apiVersion": "2017-04-01",
-          "name": "[parameters('eventHubName')]",
-          "type": "eventhubs",
-          "dependsOn": ["[parameters('eventHubNamespaceName')]"],
-          "properties": {
-            "messageRetentionInDays": 7,
-            "partitionCount": 4
-          },
-          "resources": [
-            {
-              "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
-              "type": "authorizationRules",
-              "name": "[parameters('eventSourceKeyName')]",
-              "apiVersion": "2017-04-01",
-              "location": "[parameters('location')]",
-              "dependsOn": ["[parameters('eventHubName')]"],
-              "properties": {
-                "rights": ["Listen", "Send", "Manage"]
-              }
-            },
-            {
-              "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
-              "apiVersion": "2017-04-01",
-              "name": "[parameters('consumerGroupName')]",
-              "type": "consumergroups",
-              "dependsOn": ["[parameters('eventHubName')]"]
-            }
-          ]
-        }
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
+      "type": "Microsoft.EventHub/namespaces/eventhubs/authorizationRules",
+      "apiVersion": "2017-04-01",
+      "name": "[format('{0}/{1}/{2}', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('eventSourceKeyName'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "rights": [
+          "Listen",
+          "Send",
+          "Manage"
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces/eventhubs', parameters('eventHubNamespaceName'), parameters('eventHubName'))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('eventHubNewOrExisting'), 'new')]",
+      "type": "Microsoft.EventHub/namespaces/eventhubs/consumergroups",
+      "apiVersion": "2017-04-01",
+      "name": "[format('{0}/{1}/{2}', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('consumerGroupName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces/eventhubs', parameters('eventHubNamespaceName'), parameters('eventHubName'))]"
       ]
     },
     {
       "type": "Microsoft.TimeSeriesInsights/environments",
-      "name": "[parameters('environmentName')]",
       "apiVersion": "2017-11-15",
+      "name": "[parameters('environmentName')]",
       "location": "[parameters('location')]",
       "properties": {
         "dataRetentionTime": "[parameters('environmentDataRetentionTime')]"
@@ -207,72 +223,74 @@
         "name": "[parameters('environmentSkuName')]",
         "capacity": "[parameters('environmentSkuCapacity')]"
       },
-      "tags": "[variables('environmentTagsValue')]",
-      "resources": [
-        {
-          "type": "eventsources",
-          "name": "[parameters('eventSourceName')]",
-          "apiVersion": "2017-11-15",
-          "location": "[parameters('location')]",
-          "kind": "Microsoft.EventHub",
-          "dependsOn": [
-            "[resourceId('Microsoft.TimeSeriesInsights/environments/', parameters('environmentName'))]",
-            "[resourceId('Microsoft.EventHub/Namespaces', parameters('eventHubNamespaceName'))]",
-            "[resourceId('Microsoft.EventHub/Namespaces/EventHubs/ConsumerGroups', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('consumerGroupName'))]",
-            "[resourceId('Microsoft.EventHub/Namespaces/EventHubs/AuthorizationRules', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('eventSourceKeyName'))]"
-          ],
-          "properties": {
-            "eventSourceResourceId": "[variables('eventSourceResourceId')]",
-            "eventHubName": "[parameters('eventHubName')]",
-            "serviceBusNamespace": "[parameters('eventHubNamespaceName')]",
-            "consumerGroupName": "[parameters('consumerGroupName')]",
-            "keyName": "[parameters('eventSourceKeyName')]",
-            "sharedAccessKey": "[listkeys(resourceId(parameters('eventHubResourceGroup'), 'Microsoft.EventHub/Namespaces/EventHubs/AuthorizationRules', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('eventSourceKeyName')), '2021-01-01-preview').primaryKey]",
-            "timestampPropertyName": "[parameters('eventSourceTimestampPropertyName')]"
-          },
-          "tags": "[variables('eventSourceTagsValue')]"
-        }
+      "tags": "[variables('environmentTagsValue')]"
+    },
+    {
+      "type": "Microsoft.TimeSeriesInsights/environments/eventSources",
+      "apiVersion": "2017-11-15",
+      "name": "[format('{0}/{1}', parameters('environmentName'), parameters('eventSourceName'))]",
+      "location": "[parameters('location')]",
+      "kind": "Microsoft.EventHub",
+      "properties": {
+        "eventSourceResourceId": "[variables('eventSourceResourceId')]",
+        "eventHubName": "[parameters('eventHubName')]",
+        "serviceBusNamespace": "[parameters('eventHubNamespaceName')]",
+        "consumerGroupName": "[parameters('consumerGroupName')]",
+        "keyName": "[parameters('eventSourceKeyName')]",
+        "sharedAccessKey": "[listkeys(resourceId(parameters('eventHubResourceGroup'), 'Microsoft.EventHub/Namespaces/EventHubs/AuthorizationRules', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('eventSourceKeyName')), '2021-01-01-preview').primaryKey]",
+        "timestampPropertyName": "[parameters('eventSourceTimestampPropertyName')]"
+      },
+      "tags": "[variables('eventSourceTagsValue')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces/eventhubs/consumergroups', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('consumerGroupName'))]",
+        "[resourceId('Microsoft.TimeSeriesInsights/environments', parameters('environmentName'))]",
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]",
+        "[resourceId('Microsoft.EventHub/namespaces/eventhubs/authorizationRules', parameters('eventHubNamespaceName'), parameters('eventHubName'), parameters('eventSourceKeyName'))]"
       ]
     },
     {
+      "copy": {
+        "name": "readerAccessPolicies",
+        "count": "[length(range(0, if(empty(parameters('accessPolicyReaderObjectIds')), 1, length(parameters('accessPolicyReaderObjectIds')))))]"
+      },
       "condition": "[not(empty(parameters('accessPolicyReaderObjectIds')))]",
       "type": "Microsoft.TimeSeriesInsights/environments/accessPolicies",
-      "name": "[concat(parameters('environmentName'), '/', 'readerAccessPolicy', copyIndex())]",
-      "copy": {
-        "name": "accessPolicyReaderCopy",
-        "count": "[if(empty(parameters('accessPolicyReaderObjectIds')), 1, length(parameters('accessPolicyReaderObjectIds')))]"
-      },
-      "apiVersion": "2017-11-15",      
-      "dependsOn": [
-        "[resourceId('Microsoft.TimeSeriesInsights/environments/', parameters('environmentName'))]"
-      ],
+      "apiVersion": "2017-11-15",
+      "name": "[format('{0}/readerAccessPolicy{1}', parameters('environmentName'), range(0, if(empty(parameters('accessPolicyReaderObjectIds')), 1, length(parameters('accessPolicyReaderObjectIds'))))[copyIndex()])]",
       "properties": {
-        "principalObjectId": "[parameters('accessPolicyReaderObjectIds')[copyIndex()]]",
-        "roles": ["Reader"]
-      }
+        "principalObjectId": "[parameters('accessPolicyReaderObjectIds')[range(0, if(empty(parameters('accessPolicyReaderObjectIds')), 1, length(parameters('accessPolicyReaderObjectIds'))))[copyIndex()]]]",
+        "roles": [
+          "Reader"
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.TimeSeriesInsights/environments', parameters('environmentName'))]"
+      ]
     },
     {
+      "copy": {
+        "name": "contributorAccessPolicies",
+        "count": "[length(range(0, if(empty(parameters('accessPolicyContributorObjectIds')), 1, length(parameters('accessPolicyContributorObjectIds')))))]"
+      },
       "condition": "[not(empty(parameters('accessPolicyContributorObjectIds')))]",
       "type": "Microsoft.TimeSeriesInsights/environments/accessPolicies",
-      "name": "[concat(parameters('environmentName'), '/', 'contributorAccessPolicy', copyIndex())]",
-      "copy": {
-        "name": "accessPolicyContributorCopy",
-        "count": "[if(empty(parameters('accessPolicyContributorObjectIds')), 1, length(parameters('accessPolicyContributorObjectIds')))]"
-      },
       "apiVersion": "2017-11-15",
-      "dependsOn": [
-        "[resourceId('Microsoft.TimeSeriesInsights/environments/', parameters('environmentName'))]"
-      ],
+      "name": "[format('{0}/contributorAccessPolicy{1}', parameters('environmentName'), range(0, if(empty(parameters('accessPolicyContributorObjectIds')), 1, length(parameters('accessPolicyContributorObjectIds'))))[copyIndex()])]",
       "properties": {
-        "principalObjectId": "[parameters('accessPolicyContributorObjectIds')[copyIndex()]]",
-        "roles": ["Contributor"]
-      }
+        "principalObjectId": "[parameters('accessPolicyContributorObjectIds')[range(0, if(empty(parameters('accessPolicyContributorObjectIds')), 1, length(parameters('accessPolicyContributorObjectIds'))))[copyIndex()]]]",
+        "roles": [
+          "Contributor"
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.TimeSeriesInsights/environments', parameters('environmentName'))]"
+      ]
     }
   ],
   "outputs": {
     "dataAccessFQDN": {
-      "value": "[reference(resourceId('Microsoft.TimeSeriesInsights/environments', parameters('environmentName'))).dataAccessFQDN]",
-      "type": "string"
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.TimeSeriesInsights/environments', parameters('environmentName'))).dataAccessFQDN]"
     }
   }
 }
