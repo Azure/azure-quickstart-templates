@@ -206,6 +206,9 @@ function canonicalizeNode(node, normalizeResourceId, state) {
   }
   if (node.kind === 'call') {
     const lower = node.name.toLowerCase();
+    if ((lower === 'true' || lower === 'false') && node.args.length === 0) {
+      return { kind: 'literal', value: lower };
+    }
     if (isRuntimeFunction(lower)) {
       state.hasRuntime = true;
     } else if (!PURE_COMBINATORS.has(lower)) {
