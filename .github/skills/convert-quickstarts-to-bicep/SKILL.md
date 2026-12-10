@@ -133,9 +133,11 @@ node .github/scripts/bicep-migration/compare-arm-templates.cjs \
 ```
 
 If this passes, no snapshots are needed. The comparison ignores formatting,
-object-key order, and narrowly allowlisted root Bicep generator metadata only.
-Array order, numeric tokens, expression strings, casing, and all other values
-must match. Do not normalize additional differences to force a pass.
+object-key order, narrowly allowlisted root Bicep generator metadata, and the
+parameter property spelling `defaultvalue` versus `defaultValue`. It rejects
+parameters containing both spellings. Array order, numeric tokens, expression
+strings, other casing, and all other values must match. Do not normalize
+additional differences to force a pass.
 
 ### Fallback: reviewed multi-input snapshots
 
@@ -210,6 +212,8 @@ outputs, since native snapshots omit dependency edges. Within snapshot
 equivalence:
 - ARM resource types (and type segments in resource IDs) and parameter/output
   type names are compared case-insensitively.
+- Parameter `defaultvalue` and `defaultValue` spellings are compared equivalently;
+  parameters containing both are rejected.
 - Legacy `dependsOn` shorthands (bare names, `<type>/<name>`, relative IDs, and
   `copy` loop names) are unambiguously resolved to full resource IDs.
 - Valid 4-part original `contentVersion` values are accepted against Bicep's

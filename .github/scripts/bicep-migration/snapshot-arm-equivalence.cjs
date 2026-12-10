@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { assertEquivalentTemplates } = require('./compare-arm-templates.cjs');
+const { assertEquivalentTemplates, normalizeParameterDefault } = require('./compare-arm-templates.cjs');
 const { createBicepRpcClient } = require('./bicep-rpc-client.cjs');
 const { canonicalizeRuntimeExpression, collectEscapedLiterals } = require('./arm-expression-utils.cjs');
 
@@ -221,12 +221,15 @@ function assertComparableContracts(original, compiled) {
   assertEquivalentTemplates(JSON.stringify(original.metadata ? { metadata: original.metadata } : {}),
     JSON.stringify(compiled.metadata ? { metadata: compiled.metadata } : {}));
   const normalizeParameters = (parameters = {}) => Object.fromEntries(
-    Object.entries(parameters).map(([name, parameter]) => [
-      name,
-      typeof parameter?.type === 'string'
-        ? { ...parameter, type: parameter.type.toLowerCase() }
-        : parameter
-    ])
+    Object.entries(parameters).map(([name, parameter]) => {
+      const normalized = normalizeParameterDefault(parameter);
+      return [
+        name,
+        typeof normalized?.type === 'string'
+          ? { ...normalized, type: normalized.type.toLowerCase() }
+          : normalized
+      ];
+    })
   );
   assert.deepStrictEqual(normalizeParameters(compiled.parameters), normalizeParameters(original.parameters),
     'Parameter contracts differ.');
@@ -293,7 +296,7 @@ function prepareSnapshotTemplates(original, compiled, cases, syntheticSecurePara
   return [original, compiled].map(template => {
     const parameters = { ...template.parameters };
     for (const [name] of secureParameters) {
-      const { defaultValue, ...parameter } = parameters[name];
+      const { defaultValue, ...parameter } = normalizeParameterDefault(parameters[name]);
       parameters[name] = { ...parameter, type: parameter.type.toLowerCase().replace('secure', '') };
     }
     return { ...template, parameters };

@@ -30,6 +30,32 @@ const ctx2 = {
   deploymentName: 'dep-beta'
 };
 
+test('strict comparison accepts only parameter defaultvalue spelling differences', () => {
+  const original = { parameters: { enabled: { type: 'bool', defaultvalue: true } } };
+  const compiled = { parameters: { enabled: { type: 'bool', defaultValue: true } } };
+  const compare = (a, b) => assertEquivalentTemplates(JSON.stringify(a), JSON.stringify(b));
+
+  assert.doesNotThrow(() => compare(original, compiled));
+  assert.doesNotThrow(() => compare(compiled, original));
+  assert.throws(() => compare(original, { parameters: { enabled: { type: 'bool', defaultValue: false } } }));
+  assert.throws(() => compare(original, { parameters: { enabled: { type: 'bool' } } }));
+  assert.throws(() => compare(original, {
+    parameters: { enabled: { type: 'bool', defaultvalue: true, defaultValue: true } }
+  }), /both defaultvalue and defaultValue/);
+  assert.throws(() => compare(
+    { parameters: { enabled: { type: 'object', defaultValue: { defaultvalue: true } } } },
+    { parameters: { enabled: { type: 'object', defaultValue: { defaultValue: true } } } }
+  ));
+  assert.throws(() => compare(
+    { resources: [{ properties: { defaultvalue: true } }] },
+    { resources: [{ properties: { defaultValue: true } }] }
+  ));
+  assert.throws(() => assertEquivalentTemplates(
+    '{"parameters":{"number":{"type":"int","defaultvalue":1.0}}}',
+    '{"parameters":{"number":{"type":"int","defaultValue":1}}}'
+  ));
+});
+
 test('normalizeArmResourceIdTypes lowercases provider/type segments but preserves names and non-IDs', () => {
   assert.equal(
     normalizeArmResourceIdTypes('/subscriptions/Sub-1/resourceGroups/MyRG/providers/Microsoft.Relay/Namespaces/MyNamespace'),
@@ -55,7 +81,7 @@ test('assertComparableContracts accepts parameter/output type casing and valid 4
     $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
     contentVersion: '1.0.0.1',
     parameters: {
-      name: { type: 'String', defaultValue: 'MyApp' },
+      name: { type: 'String', defaultvalue: 'MyApp' },
       secret: { type: 'SecureString' },
       count: { type: 'Int', minValue: 1 }
     },
@@ -78,6 +104,14 @@ test('assertComparableContracts accepts parameter/output type casing and valid 4
   const wrongType = structuredClone(compiled);
   wrongType.parameters.secret.type = 'string';
   assert.throws(() => assertComparableContracts(original, wrongType), /Parameter contracts differ/);
+
+  const wrongDefault = structuredClone(compiled);
+  wrongDefault.parameters.name.defaultValue = 'Other';
+  assert.throws(() => assertComparableContracts(original, wrongDefault), /Parameter contracts differ/);
+
+  const ambiguous = structuredClone(original);
+  ambiguous.parameters.name.defaultValue = 'MyApp';
+  assert.throws(() => assertComparableContracts(ambiguous, compiled), /both defaultvalue and defaultValue/);
 
   const badVersion = structuredClone(original);
   badVersion.contentVersion = 'not-a-version';
@@ -169,7 +203,7 @@ test('prepareSnapshotTemplates enforces explicit synthetic secure parameters wit
     $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
     contentVersion: '1.0.0.0',
     parameters: {
-      password: { type: 'SecureString', defaultValue: 'unused' },
+      password: { type: 'SecureString', defaultvalue: 'unused' },
       name: { type: 'String', defaultValue: 'app' }
     },
     resources: []
@@ -190,6 +224,7 @@ test('prepareSnapshotTemplates enforces explicit synthetic secure parameters wit
   assert.equal(origEval.parameters.password.type, 'string');
   assert.equal(compEval.parameters.password.type, 'string');
   assert.equal('defaultValue' in origEval.parameters.password, false);
+  assert.equal('defaultvalue' in origEval.parameters.password, false);
   assert.equal(original.parameters.password.type, 'SecureString');
   assert.throws(() => prepareSnapshotTemplates(original, compiled, cases, []), /syntheticSecureParameters/);
 });
@@ -203,7 +238,7 @@ test('native snapshot: resource-type casing, bare-name dependsOn, parameter casi
     contentVersion: '1.0.0.1',
     parameters: {
       namespaceName: { type: 'String' },
-      queueName: { type: 'String', defaultValue: 'orders' },
+      queueName: { type: 'String', defaultvalue: 'orders' },
       adminPassword: { type: 'SecureString' },
       location: { type: 'String', defaultValue: '[resourceGroup().location]' }
     },
