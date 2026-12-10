@@ -1,17 +1,24 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "6765703675879009785"
+    }
+  },
   "parameters": {
     "vpnType": {
       "type": "string",
-      "metadata": {
-        "description": "Route based (Dynamic Gateway) or Policy based (Static Gateway)"
-      },
       "defaultValue": "RouteBased",
       "allowedValues": [
         "RouteBased",
         "PolicyBased"
-      ]
+      ],
+      "metadata": {
+        "description": "Route based (Dynamic Gateway) or Policy based (Static Gateway)"
+      }
     },
     "localGatewayName": {
       "type": "string",
@@ -163,14 +170,14 @@
     "imageSKU": "[parameters('vmImageSKU')]",
     "gatewaySubnetRef": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), 'GatewaySubnet')]",
     "subnetRef": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('subnetName'))]",
-    "nicName": "[concat(parameters('vmName'), '-nic')]",
-    "vmPublicIPName": "[concat(parameters('vmName'), '-publicIP')]",
+    "nicName": "[format('{0}-nic', parameters('vmName'))]",
+    "vmPublicIPName": "[format('{0}-publicIP', parameters('vmName'))]",
     "linuxConfiguration": {
       "disablePasswordAuthentication": true,
       "ssh": {
         "publicKeys": [
           {
-            "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+            "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
             "keyData": "[parameters('adminPasswordOrKey')]"
           }
         ]
@@ -180,8 +187,8 @@
   },
   "resources": [
     {
-      "apiVersion": "2020-08-01",
       "type": "Microsoft.Network/localNetworkGateways",
+      "apiVersion": "2020-08-01",
       "name": "[parameters('localGatewayName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -194,14 +201,10 @@
       }
     },
     {
+      "type": "Microsoft.Network/connections",
       "apiVersion": "2020-11-01",
       "name": "[parameters('connectionName')]",
-      "type": "Microsoft.Network/connections",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworkGateways', parameters('gatewayName'))]",
-        "[resourceId('Microsoft.Network/localNetworkGateways', parameters('localGatewayName'))]"
-      ],
       "properties": {
         "virtualNetworkGateway1": {
           "id": "[resourceId('Microsoft.Network/virtualNetworkGateways', parameters('gatewayName'))]"
@@ -212,10 +215,13 @@
         "connectionType": "IPsec",
         "routingWeight": 10,
         "sharedKey": "[parameters('sharedKey')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworkGateways', parameters('gatewayName'))]",
+        "[resourceId('Microsoft.Network/localNetworkGateways', parameters('localGatewayName'))]"
+      ]
     },
     {
-      "comments": "Default Network Security Group for template",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2019-08-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -239,13 +245,10 @@
       }
     },
     {
-      "apiVersion": "2020-11-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2020-11-01",
       "name": "[parameters('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -269,11 +272,14 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
     },
     {
-      "apiVersion": "2020-11-01",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2020-11-01",
       "name": "[parameters('gatewayPublicIPName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -281,8 +287,8 @@
       }
     },
     {
-      "apiVersion": "2020-11-01",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2020-11-01",
       "name": "[variables('vmPublicIPName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -290,14 +296,10 @@
       }
     },
     {
-      "apiVersion": "2020-11-01",
       "type": "Microsoft.Network/virtualNetworkGateways",
+      "apiVersion": "2020-11-01",
       "name": "[parameters('gatewayName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses', parameters('gatewayPublicIPName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -320,18 +322,17 @@
         "gatewayType": "Vpn",
         "vpnType": "[parameters('vpnType')]",
         "enableBgp": "false"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', parameters('gatewayPublicIPName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+      ]
     },
     {
-      "apiVersion": "2020-08-01",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2020-08-01",
       "name": "[variables('nicName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses', variables('vmPublicIPName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworkGateways', parameters('gatewayName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -347,16 +348,18 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworkGateways', parameters('gatewayName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('vmPublicIPName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachines",
       "apiVersion": "2020-12-01",
       "name": "[parameters('vmName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -386,7 +389,10 @@
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
+      ]
     }
   ]
 }

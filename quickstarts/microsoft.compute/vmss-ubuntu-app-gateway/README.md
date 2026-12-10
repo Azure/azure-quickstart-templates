@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: vmss-ubuntu-app-gateway
 languages:
+- bicep
 - json
 ---
 # Deploy an Ubuntu VM scale set with Azure Application Gateway
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.compute/vmss-ubuntu-app-gateway/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.compute/vmss-ubuntu-app-gateway/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.compute/vmss-ubuntu-app-gateway/PublicDeployment.svg)
