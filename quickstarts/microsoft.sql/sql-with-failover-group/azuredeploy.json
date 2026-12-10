@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "2836361939086528269"
+    }
+  },
   "parameters": {
     "sqlServerPrimaryName": {
       "type": "string",
@@ -66,64 +73,62 @@
   "resources": [
     {
       "type": "Microsoft.Sql/servers",
-      "kind": "v12.0",
-      "name": "[parameters('sqlServerPrimaryName')]",
       "apiVersion": "2020-02-02-preview",
+      "name": "[parameters('sqlServerPrimaryName')]",
+      "kind": "v12.0",
       "location": "[parameters('location')]",
       "properties": {
         "administratorLogin": "[parameters('sqlServerPrimaryAdminUsername')]",
         "administratorLoginPassword": "[parameters('sqlServerPrimaryAdminPassword')]",
         "version": "12.0"
-      },
-      "resources": [
-        {
-          "apiVersion": "2020-02-02-preview",
-          "type": "failoverGroups",
-          "name": "[parameters('sqlFailoverGroupName')]",
-          "properties": {
-            "serverName": "[parameters('sqlServerPrimaryName')]",
-            "partnerServers": [
-              {
-                "id": "[resourceId('Microsoft.Sql/servers', parameters('sqlServerSecondaryName'))]"
-              }
-            ],
-            "readWriteEndpoint": {
-              "failoverPolicy": "Automatic",
-              "failoverWithDataLossGracePeriodMinutes": 60
-            },
-            "readOnlyEndpoint": {
-              "failoverPolicy": "Disabled"
-            },
-            "databases": [
-              "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerPrimaryName'), variables('sqlDatabaseName'))]"
-            ]
-          },
-          "dependsOn": [
-            "[parameters('sqlServerPrimaryName')]",
-            "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerPrimaryName'), variables('sqlDatabaseName'))]",
-            "[resourceId('Microsoft.Sql/servers', parameters('sqlServerSecondaryName'))]"
-          ]
-        },
-        {
-          "name": "[variables('sqlDatabaseName')]",
-          "type": "databases",
-          "apiVersion": "2020-02-02-preview",
-          "location": "[parameters('location')]",
-          "dependsOn": [
-            "[parameters('sqlServerPrimaryName')]"
-          ],
-          "properties": {
-            "edition": "[variables('sqlDatabaseEdition')]",
-            "requestedServiceObjectiveName": "[variables('sqlDatabaseServiceObjective')]"
+      }
+    },
+    {
+      "type": "Microsoft.Sql/servers/failoverGroups",
+      "apiVersion": "2020-02-02-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerPrimaryName'), parameters('sqlFailoverGroupName'))]",
+      "properties": {
+        "serverName": "[parameters('sqlServerPrimaryName')]",
+        "partnerServers": [
+          {
+            "id": "[resourceId('Microsoft.Sql/servers', parameters('sqlServerSecondaryName'))]"
           }
-        }
+        ],
+        "readWriteEndpoint": {
+          "failoverPolicy": "Automatic",
+          "failoverWithDataLossGracePeriodMinutes": 60
+        },
+        "readOnlyEndpoint": {
+          "failoverPolicy": "Disabled"
+        },
+        "databases": [
+          "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerPrimaryName'), variables('sqlDatabaseName'))]"
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerPrimaryName'), variables('sqlDatabaseName'))]",
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerPrimaryName'))]",
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerSecondaryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Sql/servers/databases",
+      "apiVersion": "2020-02-02-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerPrimaryName'), variables('sqlDatabaseName'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "edition": "[variables('sqlDatabaseEdition')]",
+        "requestedServiceObjectiveName": "[variables('sqlDatabaseServiceObjective')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerPrimaryName'))]"
       ]
     },
     {
       "type": "Microsoft.Sql/servers",
-      "kind": "v12.0",
-      "name": "[parameters('sqlServerSecondaryName')]",
       "apiVersion": "2020-02-02-preview",
+      "name": "[parameters('sqlServerSecondaryName')]",
+      "kind": "v12.0",
       "location": "[parameters('sqlServerSecondaryRegion')]",
       "properties": {
         "administratorLogin": "[parameters('sqlServerSecondaryAdminUsername')]",

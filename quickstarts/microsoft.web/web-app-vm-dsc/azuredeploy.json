@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "10144600226443048354"
+    }
+  },
   "parameters": {
     "vmName": {
       "type": "string",
@@ -122,23 +129,23 @@
     }
   },
   "variables": {
-    "virtualNetworkName": "[concat(parameters('vmName'), '-VNET')]",
-    "vnetID": "[resourceId('Microsoft.Network/virtualNetworks',variables('virtualNetworkName'))]",
-    "nicName": "[concat(parameters('vmName'),'-NIC')]",
+    "virtualNetworkName": "[format('{0}-VNET', parameters('vmName'))]",
+    "vnetID": "[resourceId('Microsoft.Network/virtualnetworks', variables('virtualNetworkName'))]",
+    "nicName": "[format('{0}-NIC', parameters('vmName'))]",
     "addressPrefix": "10.0.0.0/16",
     "subnet1Name": "Subnet-1",
     "subnet2Name": "Subnet-2",
     "subnet1Prefix": "10.0.0.0/24",
     "subnet2Prefix": "10.0.1.0/24",
-    "subnet1Ref": "[concat(variables('vnetID'),'/subnets/',variables('subnet1Name'))]",
-    "publicIPAddressName": "[concat(parameters('vmName'), '-PublicIP-VM')]",
+    "subnet1Ref": "[format('{0}/subnets/{1}', variables('vnetID'), variables('subnet1Name'))]",
+    "publicIPAddressName": "[format('{0}-PublicIP-VM', parameters('vmName'))]",
     "storageAccountType": "Standard_LRS",
     "networkSecurityGroupName": "default-NSG"
   },
   "resources": [
     {
-      "apiVersion": "2015-05-01-preview",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2015-05-01-preview",
       "name": "[variables('publicIPAddressName')]",
       "location": "[resourceGroup().location]",
       "tags": {
@@ -152,7 +159,6 @@
       }
     },
     {
-      "comments": "Default Network Security Group for template",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2019-08-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -189,13 +195,10 @@
       }
     },
     {
+      "type": "Microsoft.Network/virtualnetworks",
       "apiVersion": "2015-05-01-preview",
-      "type": "Microsoft.Network/virtualNetworks",
       "name": "[variables('virtualNetworkName')]",
       "location": "[resourceGroup().location]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
       "tags": {
         "displayName": "VirtualNetwork"
       },
@@ -222,20 +225,19 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
     },
     {
-      "apiVersion": "2015-05-01-preview",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2015-05-01-preview",
       "name": "[variables('nicName')]",
       "location": "[resourceGroup().location]",
       "tags": {
         "displayName": "NetworkInterface"
       },
-      "dependsOn": [
-        "[concat('Microsoft.Network/publicIPAddresses/', variables('publicIPAddressName'))]",
-        "[concat('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -243,7 +245,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',variables('publicIPAddressName'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]"
               },
               "subnet": {
                 "id": "[variables('subnet1Ref')]"
@@ -251,19 +253,20 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/virtualnetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
-      "apiVersion": "2017-03-30",
       "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2017-03-30",
       "name": "[parameters('vmName')]",
       "location": "[resourceGroup().location]",
       "tags": {
         "displayName": "VirtualMachine"
       },
-      "dependsOn": [
-        "[concat('Microsoft.Network/networkInterfaces/', variables('nicName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -281,7 +284,7 @@
             "version": "latest"
           },
           "osDisk": {
-            "name": "[concat(parameters('vmName'),'_OSDisk')]",
+            "name": "[format('{0}_OSDisk', parameters('vmName'))]",
             "caching": "ReadWrite",
             "createOption": "FromImage"
           }
@@ -289,91 +292,89 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces',variables('nicName'))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
             }
           ]
         }
       },
-      "resources": [
-        {
-          "name": "DSCExt1",
-          "type": "extensions",
-          "location": "[resourceGroup().location]",
-          "apiVersion": "2015-05-01-preview",
-          "dependsOn": [
-            "[concat('Microsoft.Compute/virtualMachines/', parameters('vmName'))]"
-          ],
-          "tags": {
-            "displayName": "DSCExt1"
-          },
-          "properties": {
-            "publisher": "Microsoft.Powershell",
-            "type": "DSC",
-            "typeHandlerVersion": "2.19",
-            "autoUpgradeMinorVersion": true,
-            "settings": {
-              "modulesUrl": "[parameters('modulesUrl')]",
-              "configurationFunction": "ConfigureWebServer.ps1\\Main",
-              "properties": {
-                "MachineName": "[parameters('vmName')]",
-                "WebDeployPackagePath": "[parameters('webdeploypkg')]",
-                "UserName": "[parameters('adminUsername')]",
-                "Password": "[parameters('adminPassword')]",
-                "DbServerName": "[parameters('DatabaseServerName')]",
-                "DbName": "[parameters('databaseName')]",
-                "DbUserName": "[parameters('databaseServerAdminLogin')]",
-                "DbPassword": "[parameters('databaseServerAdminLoginPassword')]"
-              }
-            },
-            "protectedSettings": {}
-          }
-        }
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
       ]
     },
     {
-      "name": "[parameters('DatabaseServerName')]",
+      "type": "Microsoft.Compute/virtualMachines/extensions",
+      "apiVersion": "2015-05-01-preview",
+      "name": "[format('{0}/{1}', parameters('vmName'), 'DSCExt1')]",
+      "location": "[resourceGroup().location]",
+      "tags": {
+        "displayName": "DSCExt1"
+      },
+      "properties": {
+        "publisher": "Microsoft.Powershell",
+        "type": "DSC",
+        "typeHandlerVersion": "2.19",
+        "autoUpgradeMinorVersion": true,
+        "settings": {
+          "modulesUrl": "[parameters('modulesUrl')]",
+          "configurationFunction": "ConfigureWebServer.ps1\\Main",
+          "properties": {
+            "MachineName": "[parameters('vmName')]",
+            "WebDeployPackagePath": "[parameters('webdeploypkg')]",
+            "UserName": "[parameters('adminUsername')]",
+            "Password": "[parameters('adminPassword')]",
+            "DbServerName": "[parameters('DatabaseServerName')]",
+            "DbName": "[parameters('databaseName')]",
+            "DbUserName": "[parameters('databaseServerAdminLogin')]",
+            "DbPassword": "[parameters('databaseServerAdminLoginPassword')]"
+          }
+        },
+        "protectedSettings": {}
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', parameters('vmName'))]"
+      ]
+    },
+    {
       "type": "Microsoft.Sql/servers",
-      "location": "[parameters('DatabaseServerLocation')]",
       "apiVersion": "2014-04-01-preview",
-      "dependsOn": [],
+      "name": "[parameters('DatabaseServerName')]",
+      "location": "[parameters('DatabaseServerLocation')]",
       "tags": {
         "displayName": "[parameters('DatabaseServerName')]"
       },
       "properties": {
         "administratorLogin": "[parameters('databaseServerAdminLogin')]",
         "administratorLoginPassword": "[parameters('databaseServerAdminLoginPassword')]"
+      }
+    },
+    {
+      "type": "Microsoft.Sql/servers/firewallrules",
+      "apiVersion": "2014-04-01-preview",
+      "name": "[format('{0}/{1}', parameters('DatabaseServerName'), 'AllowAllWindowsAzureIps')]",
+      "location": "[parameters('DatabaseServerLocation')]",
+      "properties": {
+        "startIpAddress": "0.0.0.0",
+        "endIpAddress": "0.0.0.0"
       },
-      "resources": [
-        {
-          "name": "AllowAllWindowsAzureIps",
-          "type": "firewallrules",
-          "location": "[parameters('DatabaseServerLocation')]",
-          "apiVersion": "2014-04-01-preview",
-          "dependsOn": [
-            "[concat('Microsoft.Sql/servers/', parameters('DatabaseServerName'))]"
-          ],
-          "properties": {
-            "startIpAddress": "0.0.0.0",
-            "endIpAddress": "0.0.0.0"
-          }
-        },
-        {
-          "name": "[parameters('databaseName')]",
-          "type": "databases",
-          "location": "[parameters('DatabaseServerLocation')]",
-          "apiVersion": "2014-04-01-preview",
-          "dependsOn": [
-            "[parameters('DatabaseServerName')]"
-          ],
-          "tags": {
-            "displayName": "cawadb1"
-          },
-          "properties": {
-            "collation": "[parameters('databaseCollation')]",
-            "edition": "[parameters('databaseEdition')]",
-            "maxSizeBytes": "1073741824"
-          }
-        }
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('DatabaseServerName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Sql/servers/databases",
+      "apiVersion": "2014-04-01-preview",
+      "name": "[format('{0}/{1}', parameters('DatabaseServerName'), parameters('databaseName'))]",
+      "location": "[parameters('DatabaseServerLocation')]",
+      "tags": {
+        "displayName": "cawadb1"
+      },
+      "properties": {
+        "collation": "[parameters('databaseCollation')]",
+        "edition": "[parameters('databaseEdition')]",
+        "maxSizeBytes": "1073741824"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('DatabaseServerName'))]"
       ]
     }
   ]

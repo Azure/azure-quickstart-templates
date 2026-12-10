@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: expressroute-circuit-vnet-connection
 languages:
+- bicep
 - json
 ---
 # Connect an ExpressRoute circuit to a VNET
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/expressroute-circuit-vnet-connection/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/expressroute-circuit-vnet-connection/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/expressroute-circuit-vnet-connection/PublicDeployment.svg)

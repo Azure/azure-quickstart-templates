@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: sqlmi-new-vnet-w-point-to-site-vpn
 languages:
+- bicep
 - json
 ---
 # Create SQL MI with point-to-site connection configured
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.sql/sqlmi-new-vnet-w-point-to-site-vpn/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.sql/sqlmi-new-vnet-w-point-to-site-vpn/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.sql/sqlmi-new-vnet-w-point-to-site-vpn/PublicDeployment.svg)

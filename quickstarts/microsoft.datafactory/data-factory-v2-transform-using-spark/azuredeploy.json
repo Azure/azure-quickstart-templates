@@ -1,6 +1,13 @@
 {
-  "contentVersion": "1.0.0.0",
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "15763858363260780231"
+    }
+  },
   "parameters": {
     "dataFactoryName": {
       "type": "string",
@@ -10,13 +17,13 @@
     },
     "dataFactoryLocation": {
       "type": "string",
+      "defaultValue": "East US",
       "allowedValues": [
-				"East US",
-				"East US 2",
-				"West Europe",
-				"Southeast Asia"
+        "East US",
+        "East US 2",
+        "West Europe",
+        "Southeast Asia"
       ],
-      "defaultValue": "East US",      
       "metadata": {
         "description": "Location of the data factory. Currently, only East US and East US 2 are supported. "
       }
@@ -38,107 +45,105 @@
       "metadata": {
         "description": "The access key of the service principal that has permissions to create HDInsight clusters in your subscription."
       }
-    }    
+    }
   },
   "variables": {
     "azureStorageLinkedServiceName": "Tutorial4_AzureStorageLinkedService",
     "onDemandHDInsightLinkedServiceName": "Tutorial4_OnDemandHDInsightLinkedService",
     "pipelineName": "Tutorial4_SparkPipeline",
     "scriptRootPath": "adftutorial/spark/script",
-    "entryFilePath": "WordCount_Spark.py"    
+    "entryFilePath": "WordCount_Spark.py"
   },
   "resources": [
     {
-      "name": "[parameters('dataFactoryName')]",
-      "apiVersion": "2017-09-01-preview",
       "type": "Microsoft.DataFactory/factories",
+      "apiVersion": "2017-09-01-preview",
+      "name": "[parameters('dataFactoryName')]",
       "location": "[parameters('dataFactoryLocation')]",
-      "properties": {},
-      "resources": [
-        {
-          "type": "linkedservices",
-          "name": "[variables('azureStorageLinkedServiceName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]"
-          ],
-          "apiVersion": "2017-09-01-preview",
-          "properties": {
-            "type": "AzureStorage",
-            "description": "Azure Storage linked service",
-            "typeProperties": {
-              "connectionString": {
-                "value": "[parameters('azureStorageConnectionString')]",
-                "type": "SecureString"
-              }
-            }
-          }
-        },
-        {
-          "type": "linkedservices",
-          "name": "[variables('onDemandHDInsightLinkedServiceName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]"
-          ],
-          "apiVersion": "2017-09-01-preview",
-          "properties": {
-            "type": "HDInsightOnDemand",
-            "typeProperties": {
-                "clusterType": "spark",
-                "clusterSize": 4,
-                "timeToLive": "00:05:00",
-                "clusterResourceGroup": "[resourceGroup().name]",
-                "tenant": "[subscription().tenantId]",
-                "sparkVersion": "",
-                "servicePrincipalId": "[parameters('servicePrincipalId')]",                
-                "servicePrincipalKey": {
-                    "type": "SecureString",
-                    "value": "[parameters('servicePrincipalKey')]"
-                },
-                "linkedServiceName": {
-                    "referenceName": "[variables('azureStorageLinkedServiceName')]",
-                    "type": "LinkedServiceReference"
-                }
-            }
-          }
-        },        
-        {
-          "type": "pipelines",
-          "name": "[variables('pipelineName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]",
-            "[variables('onDemandHDInsightLinkedServiceName')]"
-          ],
-          "apiVersion": "2017-09-01-preview",
-          "properties": {
-            "activities": [
-              {
-                "name": "MySparkActivity",
-                "type": "HDInsightSpark",
-                "dependsOn": [],
-                "policy": {
-                    "timeout": "7.00:00:00",
-                    "retry": 0,
-                    "retryIntervalInSeconds": 30
-                },
-                "typeProperties": {
-                    "rootPath": "[variables('scriptRootPath')]",
-                    "entryFilePath": "[variables('entryFilePath')]",
-                    "arguments": [],
-                    "sparkJobLinkedService": {
-                        "referenceName": "[variables('azureStorageLinkedServiceName')]",
-                        "type": "LinkedServiceReference"
-                    }
-                },
-                "linkedServiceName": {
-                    "referenceName": "[variables('onDemandHDInsightLinkedServiceName')]",
-                    "type": "LinkedServiceReference"
-                }
-              }              
-            ]
+      "properties": {}
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2017-09-01-preview",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), variables('azureStorageLinkedServiceName'))]",
+      "properties": {
+        "type": "AzureStorage",
+        "description": "Azure Storage linked service",
+        "typeProperties": {
+          "connectionString": {
+            "value": "[parameters('azureStorageConnectionString')]",
+            "type": "SecureString"
           }
         }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2017-09-01-preview",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), variables('onDemandHDInsightLinkedServiceName'))]",
+      "properties": {
+        "type": "HDInsightOnDemand",
+        "typeProperties": {
+          "clusterType": "spark",
+          "clusterSize": 4,
+          "timeToLive": "00:05:00",
+          "clusterResourceGroup": "[resourceGroup().name]",
+          "tenant": "[subscription().tenantId]",
+          "sparkVersion": "",
+          "servicePrincipalId": "[parameters('servicePrincipalId')]",
+          "servicePrincipalKey": {
+            "type": "SecureString",
+            "value": "[parameters('servicePrincipalKey')]"
+          },
+          "linkedServiceName": {
+            "referenceName": "[variables('azureStorageLinkedServiceName')]",
+            "type": "LinkedServiceReference"
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('dataFactoryName'), variables('azureStorageLinkedServiceName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2017-09-01-preview",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), variables('pipelineName'))]",
+      "properties": {
+        "activities": [
+          {
+            "name": "MySparkActivity",
+            "type": "HDInsightSpark",
+            "dependsOn": [],
+            "policy": {
+              "timeout": "7.00:00:00",
+              "retry": 0,
+              "retryIntervalInSeconds": 30
+            },
+            "typeProperties": {
+              "rootPath": "[variables('scriptRootPath')]",
+              "entryFilePath": "[variables('entryFilePath')]",
+              "arguments": [],
+              "sparkJobLinkedService": {
+                "referenceName": "[variables('azureStorageLinkedServiceName')]",
+                "type": "LinkedServiceReference"
+              }
+            },
+            "linkedServiceName": {
+              "referenceName": "[variables('onDemandHDInsightLinkedServiceName')]",
+              "type": "LinkedServiceReference"
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('dataFactoryName'), variables('azureStorageLinkedServiceName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('dataFactoryName'), variables('onDemandHDInsightLinkedServiceName'))]"
       ]
     }
   ]
