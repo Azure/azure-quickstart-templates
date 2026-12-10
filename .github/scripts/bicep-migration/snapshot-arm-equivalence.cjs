@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { assertEquivalentTemplates } = require('./compare-arm-templates.cjs');
 
 const DEPENDENCIES_OUTPUT = '__migrationDependencies';
@@ -137,7 +137,84 @@ function canonicalizeDependencyProof(snapshot) {
   return result;
 }
 
-function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
+function createBicepRpcClient(bicep) {
+  const proc = spawn(bicep, ['jsonrpc', '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let buffer = Buffer.alloc(0);
+  let stderr = '';
+  let nextId = 1;
+  let closed = false;
+  const pending = new Map();
+
+  function failAll(error) {
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+  }
+
+  proc.stderr.on('data', chunk => { stderr += chunk.toString('utf8'); });
+  proc.on('error', error => {
+    closed = true;
+    failAll(error);
+  });
+  proc.on('close', (code, signal) => {
+    closed = true;
+    if (pending.size > 0) {
+      failAll(new Error(
+        `Bicep JSON-RPC server exited unexpectedly (code=${code}, signal=${signal}).\n${stderr}`
+      ));
+    }
+  });
+  proc.stdout.on('data', chunk => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (true) {
+      const headerEnd = buffer.indexOf('\r\n\r\n');
+      if (headerEnd === -1) break;
+      const header = buffer.slice(0, headerEnd).toString('ascii');
+      const match = header.match(/Content-Length:\s*(\d+)/i);
+      if (!match) {
+        failAll(new Error(`Malformed JSON-RPC header: ${header}`));
+        return;
+      }
+      const length = Number(match[1]);
+      const bodyStart = headerEnd + 4;
+      if (buffer.length < bodyStart + length) break;
+      const body = buffer.slice(bodyStart, bodyStart + length).toString('utf8');
+      buffer = buffer.slice(bodyStart + length);
+      const message = JSON.parse(body);
+      if (message.id !== undefined && pending.has(message.id)) {
+        const { resolve, reject } = pending.get(message.id);
+        pending.delete(message.id);
+        if (message.error) {
+          reject(new Error(message.error.message || JSON.stringify(message.error)));
+        } else {
+          resolve(message.result);
+        }
+      }
+    }
+  });
+
+  function request(method, params) {
+    if (closed) return Promise.reject(new Error('Bicep JSON-RPC server is closed.'));
+    const id = nextId++;
+    const payload = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id, method, params }), 'utf8');
+    const frame = Buffer.concat([Buffer.from(`Content-Length: ${payload.length}\r\n\r\n`, 'ascii'), payload]);
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      proc.stdin.write(frame);
+    });
+  }
+
+  function close() {
+    closed = true;
+    if (!proc.killed) {
+      proc.stdin.end();
+      proc.kill();
+    }
+  }
+
+  return { request, close };
+}
+
+async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
   const original = parseExactJson(fs.readFileSync(originalPath, 'utf8'));
   const compiled = parseExactJson(fs.readFileSync(compiledPath, 'utf8'));
   const { cases, syntheticSecureParameters } = parseExactJson(fs.readFileSync(casesPath, 'utf8'));
@@ -146,31 +223,42 @@ function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
   const [originalSnapshot, compiledSnapshot] = prepareSnapshotTemplates(
     original, compiled, cases, syntheticSecureParameters);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-snapshots-'));
+  const client = createBicepRpcClient(bicep);
   try {
-    const parametersPath = path.join(directory, 'case.bicepparam');
-    const snapshotPath = path.join(directory, 'case.snapshot.json');
-    const templatePath = path.join(directory, 'template.json');
+    for (const [label, template] of [['original', originalSnapshot], ['compiled', compiledSnapshot]]) {
+      fs.writeFileSync(path.join(directory, `${label}.json`), JSON.stringify(addDependencyProof(template)));
+    }
     for (const scenario of cases) {
       assert.match(scenario.name, /^[a-z0-9-]+$/, 'Unsafe snapshot case name.');
       const parameters = Object.entries(scenario.parameters)
         .map(([name, value]) => `param ${name} = ${toBicepValue(value)}`).join('\n');
-      fs.writeFileSync(parametersPath, `using './template.json'\n\n${parameters}\n`);
       const context = scenario.context;
       assert.ok(context.tenantId && context.subscriptionId && context.resourceGroup &&
         context.location && context.deploymentName, 'Explicit simulated context is required.');
-      const args = ['snapshot', parametersPath, '--mode', 'overwrite',
-        '--tenant-id', context.tenantId, '--subscription-id', context.subscriptionId,
-        '--resource-group', context.resourceGroup, '--location', context.location,
-        '--deployment-name', context.deploymentName];
+      const metadata = {
+        tenantId: context.tenantId,
+        subscriptionId: context.subscriptionId,
+        resourceGroup: context.resourceGroup,
+        location: context.location,
+        deploymentName: context.deploymentName
+      };
       const evaluated = {};
-      for (const [label, template] of [['original', originalSnapshot], ['compiled', compiledSnapshot]]) {
-        fs.writeFileSync(templatePath, JSON.stringify(addDependencyProof(template)));
-        const result = spawnSync(bicep, args, { encoding: 'utf8' });
-        if (result.error) throw result.error;
-        assert.equal(result.status, 0,
-          `${scenario.name} (${label}): snapshot failed.\n${result.stdout}\n${result.stderr}`);
-        const snapshotText = fs.readFileSync(snapshotPath, 'utf8');
-        const snapshot = parseExactJson(snapshotText);
+      for (const label of ['original', 'compiled']) {
+        const parametersPath = path.join(directory, `${scenario.name}.${label}.bicepparam`);
+        fs.writeFileSync(parametersPath, `using './${label}.json'\n\n${parameters}\n`);
+        let response;
+        try {
+          response = await client.request('bicep/getSnapshot', {
+            path: parametersPath,
+            metadata,
+            externalInputs: []
+          });
+        } catch (error) {
+          throw new Error(`${scenario.name} (${label}): snapshot failed.\n${error.message}`);
+        }
+        assert.ok(typeof response?.snapshot === 'string' && response.snapshot.length > 0,
+          `${scenario.name} (${label}): snapshot returned no content.`);
+        const snapshot = parseExactJson(response.snapshot);
         assertFullyEvaluated(snapshot);
         assert.ok(Array.isArray(snapshot.predictedResources), 'Snapshot has no predicted resource list.');
         assert.equal(snapshot.predictedResources.length, snapshot.outputs[DEPENDENCIES_OUTPUT].length,
@@ -184,6 +272,7 @@ function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
     }
     console.log(`Snapshot equality passed for ${cases.length} simulated cases, including dependency outputs.`);
   } finally {
+    client.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
 }
@@ -202,18 +291,19 @@ function toBicepValue(value) {
 }
 
 if (require.main === module) {
-  try {
+  (async () => {
     const args = process.argv.slice(2);
     assert.equal(args.length, 4,
       'Usage: node snapshot-arm-equivalence.cjs <original.json> <compiled.json> <cases.json> <bicep>');
-    runSnapshotCases(...args);
-  } catch (error) {
+    await runSnapshotCases(...args);
+  })().catch(error => {
     console.error(error.message);
     process.exitCode = 1;
-  }
+  });
 }
 
 module.exports = {
   addDependencyProof, assertComparableContracts, assertFullyEvaluated,
-  canonicalizeDependencyProof, parseExactJson, prepareSnapshotTemplates, runSnapshotCases
+  canonicalizeDependencyProof, createBicepRpcClient, parseExactJson,
+  prepareSnapshotTemplates, runSnapshotCases
 };
