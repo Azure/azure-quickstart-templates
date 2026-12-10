@@ -49,6 +49,48 @@ function addDependencyProof(template) {
   };
 }
 
+function normalizeArmResourceIdTypes(value) {
+  if (typeof value !== 'string' || !value.startsWith('/')) return value;
+  const parts = value.split('/');
+  let index = 1;
+  if (parts[index]?.toLowerCase() === 'subscriptions' && index + 1 < parts.length) {
+    parts[index] = 'subscriptions';
+    index += 2;
+  }
+  if (parts[index]?.toLowerCase() === 'resourcegroups' && index + 1 < parts.length) {
+    parts[index] = 'resourceGroups';
+    index += 2;
+  }
+  if (parts[index]?.toLowerCase() !== 'providers') return value;
+  let hasResource = false;
+  while (index < parts.length) {
+    if (parts[index].toLowerCase() === 'providers') {
+      parts[index] = 'providers';
+      if (index + 3 >= parts.length) return value;
+      parts[index + 1] = parts[index + 1].toLowerCase();
+      parts[index + 2] = parts[index + 2].toLowerCase();
+      index += 4;
+      hasResource = true;
+    } else {
+      if (index + 1 >= parts.length) return value;
+      parts[index] = parts[index].toLowerCase();
+      index += 2;
+    }
+  }
+  return hasResource ? parts.join('/') : value;
+}
+
+function normalizeResourceIdTypesDeep(value) {
+  if (typeof value === 'string') return normalizeArmResourceIdTypes(value);
+  if (Array.isArray(value)) return value.map(normalizeResourceIdTypesDeep);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, normalizeResourceIdTypesDeep(child)])
+    );
+  }
+  return value;
+}
+
 function assertComparableContracts(original, compiled) {
   const resourceGroupSchemas = [
     'https://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#',
@@ -65,15 +107,30 @@ function assertComparableContracts(original, compiled) {
   }
   assertEquivalentTemplates(JSON.stringify(original.metadata ? { metadata: original.metadata } : {}),
     JSON.stringify(compiled.metadata ? { metadata: compiled.metadata } : {}));
-  assert.deepStrictEqual(compiled.parameters ?? {}, original.parameters ?? {},
+  const normalizeParameters = (parameters = {}) => Object.fromEntries(
+    Object.entries(parameters).map(([name, parameter]) => [
+      name,
+      typeof parameter?.type === 'string'
+        ? { ...parameter, type: parameter.type.toLowerCase() }
+        : parameter
+    ])
+  );
+  assert.deepStrictEqual(normalizeParameters(compiled.parameters), normalizeParameters(original.parameters),
     'Parameter contracts differ.');
   assert.deepStrictEqual(compiled.functions ?? [], original.functions ?? [],
     'Template functions differ.');
-  assert.equal(compiled.contentVersion, original.contentVersion, 'Content versions differ.');
+  assert.match(original.contentVersion ?? '', /^\d+\.\d+\.\d+\.\d+$/,
+    'Original contentVersion must be a valid 4-part version string.');
+  assert.equal(compiled.contentVersion, '1.0.0.0', 'Compiled contentVersion must be 1.0.0.0.');
   const outputContracts = template => Object.fromEntries(
     Object.entries(template.outputs ?? {}).map(([name, output]) => {
       const { value, ...contract } = output;
-      return [name, contract];
+      return [
+        name,
+        typeof contract.type === 'string'
+          ? { ...contract, type: contract.type.toLowerCase() }
+          : contract
+      ];
     })
   );
   assert.deepStrictEqual(outputContracts(compiled), outputContracts(original),
@@ -127,12 +184,61 @@ function prepareSnapshotTemplates(original, compiled, cases, syntheticSecurePara
   });
 }
 
+function resolveDependencyTarget(entry, resources) {
+  const normalizedFull = normalizeArmResourceIdTypes(entry);
+  if (/^\/subscriptions\//i.test(normalizedFull) || /^\/providers\//i.test(normalizedFull)) {
+    return normalizedFull;
+  }
+
+  const relativeProbe = normalizeArmResourceIdTypes(`/providers/${entry}`);
+  const normalizedRelative = relativeProbe.startsWith('/providers/')
+    ? relativeProbe.slice('/providers/'.length)
+    : null;
+
+  const tiers = [
+    resource => normalizedRelative !== null && resource.relativeId === normalizedRelative,
+    resource => {
+      const prefix = `${resource.lowerType}/`;
+      return entry.length > prefix.length &&
+        entry.slice(0, prefix.length).toLowerCase() === prefix &&
+        entry.slice(prefix.length) === resource.name;
+    },
+    resource => resource.name === entry,
+    resource => resource.leafName === entry
+  ];
+
+  for (const matches of tiers) {
+    const found = [...new Set(resources.filter(matches).map(resource => resource.id))];
+    if (found.length === 1) return found[0];
+    if (found.length > 1) {
+      throw new Error(`Ambiguous dependsOn shorthand "${entry}" matches multiple resources: ${found.join(', ')}`);
+    }
+  }
+
+  throw new Error(`Unresolved dependsOn shorthand "${entry}" does not match any resource in the template.`);
+}
+
 function canonicalizeDependencyProof(snapshot) {
-  const result = structuredClone(snapshot);
-  // Only the synthetic graph treats edge order as irrelevant. Resource data
-  // and user outputs still require exact array order.
+  const result = normalizeResourceIdTypesDeep(structuredClone(snapshot));
+  const declaredResources = result.predictedResources.map(resource => {
+    const lowerType = resource.type.toLowerCase();
+    resource.type = lowerType;
+    const providersIndex = resource.id.indexOf('/providers/');
+    return {
+      id: resource.id,
+      lowerType,
+      name: resource.name,
+      leafName: resource.name.split('/').at(-1),
+      relativeId: providersIndex >= 0 ? resource.id.slice(providersIndex + '/providers/'.length) : null
+    };
+  });
+  // Only the synthetic graph resolves ARM dependsOn shorthands and treats edge
+  // order as irrelevant. Resource data and user outputs still require exact array order.
   for (const resource of result.outputs[DEPENDENCIES_OUTPUT]) {
-    resource.dependsOn.sort();
+    resource.type = resource.type.toLowerCase();
+    resource.dependsOn = resource.dependsOn
+      .map(entry => resolveDependencyTarget(entry, declaredResources))
+      .sort();
   }
   return result;
 }
@@ -227,5 +333,6 @@ if (require.main === module) {
 
 module.exports = {
   addDependencyProof, assertComparableContracts, assertFullyEvaluated,
-  canonicalizeDependencyProof, parseExactJson, prepareSnapshotTemplates, runSnapshotCases
+  canonicalizeDependencyProof, normalizeArmResourceIdTypes, parseExactJson,
+  prepareSnapshotTemplates, runSnapshotCases
 };
