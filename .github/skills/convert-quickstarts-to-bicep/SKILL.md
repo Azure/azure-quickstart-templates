@@ -206,8 +206,14 @@ compares their predicted resources and dependency outputs directly—no committe
 `.snapshot.json` baseline files are required.
 
 The helper also checks contracts and evaluates synthetic resource/dependency
-outputs, since native snapshots omit dependency edges. Diagnostics, unresolved
-expressions, incomplete predictions, and unsupported shapes are blockers.
+outputs, since native snapshots omit dependency edges. Within snapshot
+equivalence, ARM resource types (and type segments in resource IDs) and
+parameter/output type names are compared case-insensitively, legacy `dependsOn`
+shorthands (bare names or `<type>/<name>`) are unambiguously resolved to full
+resource IDs, and valid 4-part original `contentVersion` values are accepted
+against Bicep's `1.0.0.0`. Diagnostics, unresolved expressions, ambiguous or
+unresolved `dependsOn` targets, incomplete predictions, and unsupported shapes
+remain blockers.
 Snapshot agreement is evidence for the tested inputs, not universal proof.
 
 ## 5. Register and finish accepted conversions
