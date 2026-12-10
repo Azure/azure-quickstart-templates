@@ -36,7 +36,7 @@ workflow uses runner-provided or deployment-recorded versions for a different
 purpose. Do not consolidate those installations by making migration checks use
 an unpinned compiler. If an upgrade is necessary, update the download checksum
 and runner version check together, regenerate affected compiled JSON, and
-revalidate snapshot expectations against the originals.
+revalidate snapshot cases against the originals.
 
 ### Inventory prerequisites and other templates
 
@@ -137,7 +137,7 @@ Unsupported evaluation or unexplained differences block the conversion.
 
 Define `<snapshots>` as
 `.github/scripts/bicep-migration/snapshots/<provider>/<sample>`.
-Snapshot inputs and expectations live under `.github/` so changes receive the
+Snapshot case inputs live under `.github/` so changes receive the
 same careful review as the migration validation scripts.
 Create `<snapshots>/cases.json` with at least three distinct scenarios
 across at least two deployment contexts. Its shape is:
@@ -166,17 +166,17 @@ allowed values, boundaries, and relevant Boolean/array variations. Vary similar
 parameters independently: identical gallery and image names could hide a swap.
 If meaningful coverage is not possible, leave the sample unchanged.
 
-Create new expected snapshots from the original JSON:
+Verify equivalence across the scenarios in `cases.json`:
 
 ```sh
 node .github/scripts/bicep-migration/snapshot-arm-equivalence.cjs \
   "$backup_dir/$sample/azuredeploy.json" <temporary-directory>/main.json \
-  <snapshots>/cases.json "$bicep" --create-baselines
+  <snapshots>/cases.json "$bicep"
 ```
 
-Creation refuses to overwrite existing snapshots. Subsequent validation omits
-`--create-baselines` and compares both original and compiled results with the
-committed expectations.
+For each case, the helper evaluates both the original and compiled templates and
+compares their predicted resources and dependency outputs directly—no committed
+`.snapshot.json` baseline files are required.
 
 The helper also checks contracts and evaluates synthetic resource/dependency
 outputs, since native snapshots omit dependency edges. Diagnostics, unresolved
@@ -205,7 +205,7 @@ Only after a gate passes:
 4. No manifest or shared registration file is needed. CI discovers additions of
    `quickstarts/<provider>/<sample>/main.bicep` where the base commit already
    contains `azuredeploy.json`. Entirely new samples retain normal validation.
-   If strict equality fails, the runner looks for cases and expected snapshots
+   If strict equality fails, the runner looks for `cases.json`
    under `.github/scripts/bicep-migration/snapshots/<provider>/<sample>/`. Different samples have
    independent evidence folders, so concurrent batches do not edit shared data.
 
@@ -230,7 +230,7 @@ generated output replacing the original sample.
 ## 6. Report the evidence
 
 Use the repository PR template. Include source changes, generated JSON, and any
-snapshot inputs/expectations. Do not check in temporary backups
+snapshot `cases.json` files. Do not check in temporary backups
 or copies of original templates; CI reproduces the before state from Git.
 
 Prefix direct-conversion PR titles with `[Bicep Migration] `, for example

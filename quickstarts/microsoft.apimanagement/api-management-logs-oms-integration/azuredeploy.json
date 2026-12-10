@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "10886859811347204615"
+    }
+  },
   "parameters": {
     "apiManagementPublisherEmail": {
       "type": "string",
@@ -18,12 +25,12 @@
     },
     "apiManagementSku": {
       "type": "string",
+      "defaultValue": "Developer",
       "allowedValues": [
         "Developer",
         "Standard",
         "Premium"
       ],
-      "defaultValue": "Developer",
       "metadata": {
         "description": "The pricing tier of this API Management service"
       }
@@ -59,14 +66,14 @@
     }
   },
   "variables": {
-    "apiManagementServiceName": "[concat('apiservice', uniqueString(resourceGroup().id))]",
-    "omsWorkspaceName": "[concat('omsworkspace', uniqueString(resourceGroup().id))]"
+    "apiManagementServiceName": "[format('apiservice{0}', uniqueString(resourceGroup().id))]",
+    "omsWorkspaceName": "[format('omsworkspace{0}', uniqueString(resourceGroup().id))]"
   },
   "resources": [
     {
+      "type": "Microsoft.ApiManagement/service",
       "apiVersion": "2021-08-01",
       "name": "[variables('apiManagementServiceName')]",
-      "type": "Microsoft.ApiManagement/service",
       "location": "[parameters('location')]",
       "sku": {
         "name": "[parameters('apiManagementSku')]",
@@ -78,9 +85,9 @@
       }
     },
     {
-      "name": "[variables('omsWorkspaceName')]",
       "type": "Microsoft.OperationalInsights/workspaces",
       "apiVersion": "2020-08-01",
+      "name": "[variables('omsWorkspaceName')]",
       "location": "[parameters('location')]",
       "properties": {
         "sku": {
@@ -89,13 +96,9 @@
       }
     },
     {
-      "name": "[concat(variables('apiManagementServiceName'), '/', 'Microsoft.Insights/service')]",
       "type": "Microsoft.ApiManagement/service/providers/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service/', variables('apiManagementServiceName'))]",
-        "[resourceId('Microsoft.OperationalInsights/workspaces/', variables('omsWorkspaceName'))]"
-      ],
+      "name": "[format('{0}/Microsoft.Insights/service', variables('apiManagementServiceName'))]",
       "properties": {
         "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('omsWorkspaceName'))]",
         "logs": [
@@ -104,7 +107,11 @@
             "enabled": true
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apiManagementServiceName'))]",
+        "[resourceId('Microsoft.OperationalInsights/workspaces', variables('omsWorkspaceName'))]"
+      ]
     }
   ]
 }
