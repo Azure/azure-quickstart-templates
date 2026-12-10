@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: web-app-ase-ilb-configure-default-ssl
 languages:
+- bicep
 - json
 ---
 # SSL certificate for an ILB ASE or an ILB ASE v2
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/web-app-ase-ilb-configure-default-ssl/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/web-app-ase-ilb-configure-default-ssl/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/web-app-ase-ilb-configure-default-ssl/PublicDeployment.svg)

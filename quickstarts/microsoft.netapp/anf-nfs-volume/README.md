@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: anf-nfs-volume
 languages:
+- bicep
 - json
 ---
 # Create new ANF resource with NFSV3/NFSv4.1 volume
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.netapp/anf-nfs-volume/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.netapp/anf-nfs-volume/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.netapp/anf-nfs-volume/PublicDeployment.svg)
