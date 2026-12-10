@@ -11,6 +11,8 @@ For this migration only, check in generated `azuredeploy.json` alongside
 `main.bicep`, overriding the contribution guide's instruction to omit it.
 Do not change the general contribution guide. Accepted equivalence evidence
 replaces live deployment evidence for this migration; do not fabricate metadata.
+Equivalence checks do not establish that the original sample works. Conversion
+must not imply fresh deployment validation or resolution of pre-existing issues.
 
 ## 1. Select a bounded batch
 
@@ -164,6 +166,16 @@ Only after a gate passes:
    `"$bicep" build <sample>/main.bicep --outfile <sample>/azuredeploy.json`.
 3. Add the Bicep README badge and retain both `bicep` and `json` language tags.
    Keep deployment links pointing to the sample's generated JSON.
+   Add this note near the top of every converted sample's README, before its
+   existing validation badges:
+
+   > **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+   > equivalence checks, but was not deployment-validated as part of the migration.
+   > Pre-existing issues may remain; this conversion does not confirm that the
+   > sample deploys successfully.
+
+   Retain historical test badges and metadata, but do not describe them as fresh
+   validation of the conversion.
 4. No manifest or shared registration file is needed. CI discovers additions of
    `quickstarts/<provider>/<sample>/main.bicep` where the base commit already
    contains `azuredeploy.json`. Entirely new samples retain normal validation.
@@ -205,6 +217,8 @@ Report strict matches separately from snapshot-covered conversions. Include
 source revision, scenario counts and coverage limits, exact validation commands
 and results, warnings, and blocked candidates. Partial completion is preferable
 to weakening the gate.
+State explicitly that no deployment validation was performed as part of the
+migration and that pre-existing sample issues may remain.
 
 Existing deployment and multi-sample CI policies are not automatically bypassed
 by this skill. Validate Sample Contributions excludes a discovered conversion only
