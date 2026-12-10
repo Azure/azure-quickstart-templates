@@ -60,7 +60,7 @@ async function validateConversions(bicep, mode, source) {
 
       try {
         assertEquivalentTemplates(originalText, result.contents);
-        console.log('ARM templates are structurally identical (excluding allowlisted Bicep generator metadata).');
+        console.log('ARM templates match (excluding allowlisted generator metadata and parameter defaultvalue casing).');
       } catch (strictError) {
         console.error(strictError.message);
         const casesPath = path.join(
