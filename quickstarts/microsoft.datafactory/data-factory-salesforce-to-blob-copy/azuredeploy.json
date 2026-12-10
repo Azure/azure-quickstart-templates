@@ -1,6 +1,13 @@
 {
-  "contentVersion": "1.0.0.0",
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "1333536002232794626"
+    }
+  },
   "parameters": {
     "storageAccountName": {
       "type": "string",
@@ -47,7 +54,7 @@
     }
   },
   "variables": {
-    "dataFactoryName": "[concat('SalesforceToAzureBlobDF', uniqueString(resourceGroup().id))]",
+    "dataFactoryName": "[format('SalesforceToAzureBlobDF{0}', uniqueString(resourceGroup().id))]",
     "SfLinkedServiceName": "SflLinkedService",
     "storageLinkedServiceName": "StorageLinkedService",
     "SfDataset": "SfDataset",
@@ -56,160 +63,158 @@
   },
   "resources": [
     {
-      "name": "[variables('dataFactoryName')]",
-      "apiVersion": "2018-06-01",
       "type": "Microsoft.DataFactory/factories",
-      "location": "[parameters('location')]",
-      "resources": [
-        {
-          "dependsOn": [
-            "[variables('dataFactoryName')]"
-          ],
-          "type": "linkedservices",
-          "name": "[variables('SfLinkedServiceName')]",
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "Salesforce",
-            "description": "SalesForce Linked Service",
-            "typeProperties": {
-              "username": "[parameters('SfUserName')]",
-              "password": "[parameters('SfPassword')]",
-              "securityToken": "[parameters('SfSecurityToken')]"
-            }
-          }
+      "apiVersion": "2018-06-01",
+      "name": "[variables('dataFactoryName')]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('SfLinkedServiceName'))]",
+      "properties": {
+        "type": "Salesforce",
+        "description": "SalesForce Linked Service",
+        "typeProperties": {
+          "username": "[parameters('SfUserName')]",
+          "password": "[parameters('SfPassword')]",
+          "securityToken": "[parameters('SfSecurityToken')]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('storageLinkedServiceName'))]",
+      "properties": {
+        "type": "AzureStorage",
+        "description": "Azure Blobs Storage Linked Service",
+        "typeProperties": {
+          "connectionString": "[format('DefaultEndpointsProtocol=https;AccountName={0};AccountKey={1}', parameters('storageAccountName'), parameters('storageAccountKey'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/datasets",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('SfDataset'))]",
+      "properties": {
+        "type": "RelationalTable",
+        "linkedServiceName": "[variables('SfLinkedServiceName')]",
+        "typeProperties": {
+          "tableName": "[parameters('SfTable')]"
         },
-        {
-          "type": "linkedservices",
-          "name": "[variables('storageLinkedServiceName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]"
-          ],
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "AzureStorage",
-            "description": "Azure Blobs Storage Linked Service",
-            "typeProperties": {
-              "connectionString": "[concat('DefaultEndpointsProtocol=https;AccountName=',parameters('storageAccountName'),';AccountKey=',parameters('storageAccountKey'))]"
-            }
-          }
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
         },
-        {
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('SfLinkedServiceName')]"
-          ],
-          "type": "datasets",
-          "name": "[variables('SfDataset')]",
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "RelationalTable",
-            "linkedServiceName": "[variables('SfLinkedServiceName')]",
-            "typeProperties": {
-              "tableName": "[parameters('SfTable')]"
-            },
-            "availability": {
-              "frequency": "Day",
-              "interval": 1
-            },
-            "external": true
-          }
-        },
-        {
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('storageLinkedServiceName')]"
-          ],
-          "type": "datasets",
-          "name": "[variables('StorageDataset')]",
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "AzureBlob",
-            "linkedServiceName": "[variables('storageLinkedServiceName')]",
-            "typeProperties": {
-              "folderPath": "datafromsftable/{Year}/{Month}/{Day}/Data.csv",
-              "partitionedBy": [
-                {
-                  "name": "Year",
-                  "value": {
-                    "type": "DateTime",
-                    "date": "SliceStart",
-                    "format": "yyyy"
-                  }
-                },
-                {
-                  "name": "Month",
-                  "value": {
-                    "type": "DateTime",
-                    "date": "SliceStart",
-                    "format": "%M"
-                  }
-                },
-                {
-                  "name": "Day",
-                  "value": {
-                    "type": "DateTime",
-                    "date": "SliceStart",
-                    "format": "%d"
-                  }
-                }
-              ],
-              "format": {
-                "type": "TextFormat"
+        "external": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', variables('dataFactoryName'), variables('SfLinkedServiceName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/datasets",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('StorageDataset'))]",
+      "properties": {
+        "type": "AzureBlob",
+        "linkedServiceName": "[variables('storageLinkedServiceName')]",
+        "typeProperties": {
+          "folderPath": "datafromsftable/{Year}/{Month}/{Day}/Data.csv",
+          "partitionedBy": [
+            {
+              "name": "Year",
+              "value": {
+                "type": "DateTime",
+                "date": "SliceStart",
+                "format": "yyyy"
               }
             },
-            "availability": {
-              "frequency": "Day",
-              "interval": 1
+            {
+              "name": "Month",
+              "value": {
+                "type": "DateTime",
+                "date": "SliceStart",
+                "format": "%M"
+              }
             },
-            "external": false
+            {
+              "name": "Day",
+              "value": {
+                "type": "DateTime",
+                "date": "SliceStart",
+                "format": "%d"
+              }
+            }
+          ],
+          "format": {
+            "type": "TextFormat"
           }
         },
-        {
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('storageLinkedServiceName')]",
-            "[variables('SfLinkedServiceName')]",
-            "[variables('SfDataset')]",
-            "[variables('StorageDataset')]"
-          ],
-          "type": "pipelines",
-          "name": "[variables('PipelineName')]",
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "description": "Pipeline to copy data from SF Object to Azure Blobs",
-            "activities": [
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
+        },
+        "external": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', variables('dataFactoryName'), variables('storageLinkedServiceName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('PipelineName'))]",
+      "properties": {
+        "description": "Pipeline to copy data from SF Object to Azure Blobs",
+        "activities": [
+          {
+            "name": "SftoBlobsCopyActivity",
+            "description": "Copies data from SF Table to Azure Blobs",
+            "type": "Copy",
+            "inputs": [
               {
-                "name": "SftoBlobsCopyActivity",
-                "description": "Copies data from SF Table to Azure Blobs",
-                "type": "Copy",
-                "inputs": [
-                  {
-                    "name": "[variables('SfDataset')]"
-                  }
-                ],
-                "outputs": [
-                  {
-                    "name": "[variables('StorageDataset')]"
-                  }
-                ],
-                "typeProperties": {
-                  "source": {
-                    "type": "RelationalSource"
-                  },
-                  "sink": {
-                    "type": "BlobSink"
-                  }
-                },
-                "Policy": {
-                  "retry": 3,
-                  "timeout": "00:30:00"
-                }
+                "name": "[variables('SfDataset')]"
               }
             ],
-            "start": "2016-10-01T00:00:00Z",
-            "end": "2016-10-01T00:00:00Z"
+            "outputs": [
+              {
+                "name": "[variables('StorageDataset')]"
+              }
+            ],
+            "typeProperties": {
+              "source": {
+                "type": "RelationalSource"
+              },
+              "sink": {
+                "type": "BlobSink"
+              }
+            },
+            "Policy": {
+              "retry": 3,
+              "timeout": "00:30:00"
+            }
           }
-        }
+        ],
+        "start": "2016-10-01T00:00:00Z",
+        "end": "2016-10-01T00:00:00Z"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/datasets', variables('dataFactoryName'), variables('SfDataset'))]",
+        "[resourceId('Microsoft.DataFactory/factories/datasets', variables('dataFactoryName'), variables('StorageDataset'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', variables('dataFactoryName'), variables('SfLinkedServiceName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', variables('dataFactoryName'), variables('storageLinkedServiceName'))]"
       ]
     }
   ]

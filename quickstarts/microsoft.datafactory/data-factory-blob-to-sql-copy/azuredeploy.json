@@ -1,226 +1,231 @@
-  {
-    "contentVersion": "1.0.0.0",
-    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-    "parameters": {
-      "storageAccountName": {
-        "type": "string",
-        "metadata": {
-          "description": "Name of the Azure storage account that contains the data to be copied."
-        }
-      },
-      "storageAccountKey": {
-        "type": "securestring",
-        "metadata": {
-          "description": "Key for the Azure storage account."
-        }
-      },
-      "sourceBlobContainer": {
-        "type": "string",
-        "metadata": {
-          "description": "Name of the blob container in the Azure Storage account."
-        }
-      },
-      "sourceBlobName": {
-        "type": "string",
-        "metadata": {
-          "description": "Name of the blob in the container that has the data to be copied to Azure SQL Database table"
-        }
-      },
-      "sqlServerName": {
-        "type": "string",
-        "metadata": {
-          "description": "Name of the Azure SQL Server that will hold the output/copied data."
-        }
-      },
-      "databaseName": {
-        "type": "string",
-        "metadata": {
-          "description": "Name of the Azure SQL Database in the Azure SQL server."
-        }
-      },
-      "sqlServerUserName": {
-        "type": "string",
-        "metadata": {
-          "description": "Name of the user that has access to the Azure SQL server."
-        }
-      },
-      "sqlServerPassword": {
-        "type": "securestring",
-        "metadata": {
-          "description": "Password for the user."
-        }
-      },
-      "targetSQLTable": {
-        "type": "string",
-        "metadata": {
-          "description": "Table in the Azure SQL Database that will hold the copied data."
-        }
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "14117460064429466057"
+    }
+  },
+  "parameters": {
+    "storageAccountName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Azure storage account that contains the data to be copied."
       }
     },
-    "variables": {
-      "dataFactoryName": "[concat('AzureBlobToAzureSQLDatabaseDF', uniqueString(resourceGroup().id))]",
-      "azureSqlLinkedServiceName": "AzureSqlLinkedService",
-      "azureStorageLinkedServiceName": "AzureStorageLinkedService",
-      "blobInputDatasetName": "BlobInputDataset",
-      "sqlOutputDatasetName": "SQLOutputDataset",
-      "pipelineName": "Blob2SQLPipeline"
+    "storageAccountKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Key for the Azure storage account."
+      }
     },
-    "resources": [
-      {
-        "name": "[variables('dataFactoryName')]",
-        "apiVersion": "2015-10-01",
-        "type": "Microsoft.DataFactory/datafactories",
-        "location": "West US",
-        "resources": [
+    "sourceBlobContainer": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the blob container in the Azure Storage account."
+      }
+    },
+    "sourceBlobName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the blob in the container that has the data to be copied to Azure SQL Database table"
+      }
+    },
+    "sqlServerName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Azure SQL Server that will hold the output/copied data."
+      }
+    },
+    "databaseName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Azure SQL Database in the Azure SQL server."
+      }
+    },
+    "sqlServerUserName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the user that has access to the Azure SQL server."
+      }
+    },
+    "sqlServerPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Password for the user."
+      }
+    },
+    "targetSQLTable": {
+      "type": "string",
+      "metadata": {
+        "description": "Table in the Azure SQL Database that will hold the copied data."
+      }
+    }
+  },
+  "variables": {
+    "dataFactoryName": "[format('AzureBlobToAzureSQLDatabaseDF{0}', uniqueString(resourceGroup().id))]",
+    "azureSqlLinkedServiceName": "AzureSqlLinkedService",
+    "azureStorageLinkedServiceName": "AzureStorageLinkedService",
+    "blobInputDatasetName": "BlobInputDataset",
+    "sqlOutputDatasetName": "SQLOutputDataset",
+    "pipelineName": "Blob2SQLPipeline"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.DataFactory/datafactories",
+      "apiVersion": "2015-10-01",
+      "name": "[variables('dataFactoryName')]",
+      "location": "West US"
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/linkedservices",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('azureStorageLinkedServiceName'))]",
+      "properties": {
+        "type": "AzureStorage",
+        "description": "Azure Storage linked service",
+        "typeProperties": {
+          "connectionString": "[format('DefaultEndpointsProtocol=https;AccountName={0};AccountKey={1}', parameters('storageAccountName'), parameters('storageAccountKey'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/linkedservices",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('azureSqlLinkedServiceName'))]",
+      "properties": {
+        "type": "AzureSqlDatabase",
+        "description": "Azure SQL linked service",
+        "typeProperties": {
+          "connectionString": "[format('Server=tcp:{0}.database.windows.net,1433;Database={1};User ID={2};Password={3};Trusted_Connection=False;Encrypt=True;Connection Timeout=30', parameters('sqlServerName'), parameters('databaseName'), parameters('sqlServerUserName'), parameters('sqlServerPassword'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datasets",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('blobInputDatasetName'))]",
+      "properties": {
+        "type": "AzureBlob",
+        "linkedServiceName": "[variables('azureStorageLinkedServiceName')]",
+        "structure": [
           {
-            "type": "linkedservices",
-            "name": "[variables('azureStorageLinkedServiceName')]",
-            "dependsOn": [
-              "[variables('dataFactoryName')]"
-            ],
-            "apiVersion": "2015-10-01",
-            "properties": {
-              "type": "AzureStorage",
-              "description": "Azure Storage linked service",
-              "typeProperties": {
-                "connectionString": "[concat('DefaultEndpointsProtocol=https;AccountName=',parameters('storageAccountName'),';AccountKey=',parameters('storageAccountKey'))]"
+            "name": "Column0",
+            "type": "string"
+          },
+          {
+            "name": "Column1",
+            "type": "string"
+          }
+        ],
+        "typeProperties": {
+          "folderPath": "[format('{0}/', parameters('sourceBlobContainer'))]",
+          "fileName": "[parameters('sourceBlobName')]",
+          "format": {
+            "type": "TextFormat",
+            "columnDelimiter": ","
+          }
+        },
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
+        },
+        "external": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), variables('azureStorageLinkedServiceName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datasets",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('sqlOutputDatasetName'))]",
+      "properties": {
+        "type": "AzureSqlTable",
+        "linkedServiceName": "[variables('azureSqlLinkedServiceName')]",
+        "structure": [
+          {
+            "name": "FirstName",
+            "type": "string"
+          },
+          {
+            "name": "LastName",
+            "type": "string"
+          }
+        ],
+        "typeProperties": {
+          "tableName": "[parameters('targetSQLTable')]"
+        },
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), variables('azureSqlLinkedServiceName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/dataPipelines",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), variables('pipelineName'))]",
+      "properties": {
+        "activities": [
+          {
+            "name": "CopyFromAzureBlobToAzureSQL",
+            "description": "Copy data frm Azure blob to Azure SQL",
+            "type": "Copy",
+            "inputs": [
+              {
+                "name": "[variables('blobInputDatasetName')]"
               }
-            }
-          },
-          {
-            "type": "linkedservices",
-            "name": "[variables('azureSqlLinkedServiceName')]",
-            "dependsOn": [
-              "[variables('dataFactoryName')]"
             ],
-            "apiVersion": "2015-10-01",
-            "properties": {
-              "type": "AzureSqlDatabase",
-              "description": "Azure SQL linked service",
-              "typeProperties": {
-                "connectionString": "[concat('Server=tcp:',parameters('sqlServerName'),'.database.windows.net,1433;Database=', parameters('databaseName'), ';User ID=',parameters('sqlServerUserName'),';Password=',parameters('sqlServerPassword'),';Trusted_Connection=False;Encrypt=True;Connection Timeout=30')]"
+            "outputs": [
+              {
+                "name": "[variables('sqlOutputDatasetName')]"
               }
-            }
-          },
-          {
-            "type": "datasets",
-            "name": "[variables('blobInputDatasetName')]",
-            "dependsOn": [
-              "[variables('dataFactoryName')]",
-              "[variables('azureStorageLinkedServiceName')]"
             ],
-            "apiVersion": "2015-10-01",
-            "properties": {
-              "type": "AzureBlob",
-              "linkedServiceName": "[variables('azureStorageLinkedServiceName')]",
-              "structure": [
-                {
-                  "name": "Column0",
-                  "type": "string"
-                },
-                {
-                  "name": "Column1",
-                  "type": "string"
-                }
-              ],
-              "typeProperties": {
-                "folderPath": "[concat(parameters('sourceBlobContainer'), '/')]",
-                "fileName": "[parameters('sourceBlobName')]",
-                "format": {
-                  "type": "TextFormat",
-                  "columnDelimiter": ","
-                }
+            "typeProperties": {
+              "source": {
+                "type": "BlobSource"
               },
-              "availability": {
-                "frequency": "Day",
-                "interval": 1
+              "sink": {
+                "type": "SqlSink",
+                "sqlWriterCleanupScript": "$$Text.Format('DELETE FROM {0}', 'emp')"
               },
-              "external": true
-            }
-          },
-          {
-            "type": "datasets",
-            "name": "[variables('sqlOutputDatasetName')]",
-            "dependsOn": [
-              "[variables('dataFactoryName')]",
-              "[variables('azureSqlLinkedServiceName')]"
-            ],
-            "apiVersion": "2015-10-01",
-            "properties": {
-              "type": "AzureSqlTable",
-              "linkedServiceName": "[variables('azureSqlLinkedServiceName')]",
-              "structure": [
-                {
-                  "name": "FirstName",
-                  "type": "string"
-                },
-                {
-                  "name": "LastName",
-                  "type": "string"
-                }
-              ],
-              "typeProperties": {
-                "tableName": "[parameters('targetSQLTable')]"
-              },
-              "availability": {
-                "frequency": "Day",
-                "interval": 1
+              "translator": {
+                "type": "TabularTranslator",
+                "columnMappings": "Column0:FirstName,Column1:LastName"
               }
-            }
-          },
-          {
-            "type": "datapipelines",
-            "name": "[variables('pipelineName')]",
-            "dependsOn": [
-              "[variables('dataFactoryName')]",
-              "[variables('azureStorageLinkedServiceName')]",
-              "[variables('azureSqlLinkedServiceName')]",
-              "[variables('blobInputDatasetName')]",
-              "[variables('sqlOutputDatasetName')]"
-            ],
-            "apiVersion": "2015-10-01",
-            "properties": {
-              "activities": [
-                {
-                  "name": "CopyFromAzureBlobToAzureSQL",
-                  "description": "Copy data frm Azure blob to Azure SQL",
-                  "type": "Copy",
-                  "inputs": [
-                    {
-                      "name": "[variables('blobInputDatasetName')]"
-                    }
-                  ],
-                  "outputs": [
-                    {
-                      "name": "[variables('sqlOutputDatasetName')]"
-                    }
-                  ],
-                  "typeProperties": {
-                    "source": {
-                      "type": "BlobSource"
-                    },
-                    "sink": {
-                      "type": "SqlSink",
-                      "sqlWriterCleanupScript": "$$Text.Format('DELETE FROM {0}', 'emp')"
-                    },
-                    "translator": {
-                      "type": "TabularTranslator",
-                      "columnMappings": "Column0:FirstName,Column1:LastName"
-                    }
-                  },
-                  "Policy": {
-                    "concurrency": 1,
-                    "executionPriorityOrder": "NewestFirst",
-                    "retry": 3,
-                    "timeout": "01:00:00"
-                  }
-                }
-              ],
-              "start": "2016-10-03T00:00:00Z",
-              "end": "2016-10-04T00:00:00Z"
+            },
+            "Policy": {
+              "concurrency": 1,
+              "executionPriorityOrder": "NewestFirst",
+              "retry": 3,
+              "timeout": "01:00:00"
             }
           }
-        ]
-      }
-    ]
-  }
+        ],
+        "start": "2016-10-03T00:00:00Z",
+        "end": "2016-10-04T00:00:00Z"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/datasets', variables('dataFactoryName'), variables('blobInputDatasetName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/datasets', variables('dataFactoryName'), variables('sqlOutputDatasetName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), variables('azureStorageLinkedServiceName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), variables('azureSqlLinkedServiceName'))]"
+      ]
+    }
+  ]
+}
