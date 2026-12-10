@@ -30,6 +30,32 @@ absolute path. Run commands from the repository root.
 Set `$sample` to a selected sample's repository-relative path, such as
 `quickstarts/microsoft.compute/availability-set-create-3FDs-20UDs`.
 
+The compiler pin is intentional for the duration of this one-time migration;
+it does not need routine updates to follow new Bicep releases. The deployment
+workflow uses runner-provided or deployment-recorded versions for a different
+purpose. Do not consolidate those installations by making migration checks use
+an unpinned compiler. If an upgrade is necessary, update the download checksum
+and runner version check together, regenerate affected compiled JSON, and
+revalidate snapshot expectations against the originals.
+
+### Inventory prerequisites and other templates
+
+Inspect the entire sample, including `prereqs/`, before converting. Do not assume
+every template is named `azuredeploy.json`: existing prereqs commonly use
+`prereq.azuredeploy.json` and may have `prereq.main.bicep` alongside it.
+Identify ARM deployment templates by their `$schema`, not filenames alone.
+Files such as `prereq.azuredeploy.parameters.json` and `.settings.json` are not
+deployment templates and must not be decompiled.
+
+This workflow's automatic equivalence check covers the root `azuredeploy.json`
+and added `main.bicep` only. Preserve prereq templates, parameter files, settings,
+scripts, and their paths byte-for-byte, including nonstandard filenames. Check
+the full-folder diff after conversion to confirm they are unchanged. Do not
+rename a prereq to `azuredeploy.json` or overwrite it with root compiler output.
+If prerequisite conversion is needed, report it as separate work: it requires
+per-template equivalence checks and is not eligible for the current root-only
+CI exemption.
+
 ## 2. Back up the original folder for diffing
 
 Before changing a sample, copy its entire folder to a unique temporary location
