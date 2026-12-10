@@ -4,8 +4,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { assertEquivalentTemplates } = require('./compare-arm-templates.cjs');
 const { createBicepRpcClient } = require('./bicep-rpc-client.cjs');
+const { canonicalizeRuntimeExpression, collectEscapedLiterals } = require('./arm-expression-utils.cjs');
 
 const DEPENDENCIES_OUTPUT = '__migrationDependencies';
+const MIGRATION_VAR_PREFIX = '__migrationDeps_';
 
 function parseExactJson(text) {
   return JSON.parse(text, (_key, value, context) => {
@@ -16,35 +18,139 @@ function parseExactJson(text) {
   });
 }
 
+function collectDeclaredCopyNames(resources, found = new Set()) {
+  for (const resource of resources ?? []) {
+    if (typeof resource?.copy?.name === 'string') found.add(resource.copy.name);
+    collectDeclaredCopyNames(resource?.resources, found);
+  }
+  return found;
+}
+
+function qualifyCopyIndex(value, copyName) {
+  if (typeof value !== 'string' || !value.startsWith('[') || value.startsWith('[[')) return value;
+  const escaped = copyName.replaceAll("'", "''");
+  return value.replace(/\bcopyIndex\(\s*(\)|(?![\s']*'))/gi, (match, tail) =>
+    tail === ')' ? `copyIndex('${escaped}')` : `copyIndex('${escaped}', `
+  );
+}
+
 function addDependencyProof(template) {
   assert.ok(Array.isArray(template.resources), 'Snapshot proof requires an ARM resource array.');
   assert.ok(!template.outputs?.[DEPENDENCIES_OUTPUT], 'Reserved migration output already exists.');
-  const dependencies = [];
-  function visit(resource, parent) {
-    for (const field of ['copy', 'condition', 'scope']) {
-      assert.ok(!(field in resource), `Snapshot proof does not support resource ${field}.`);
+  for (const name of Object.keys(template.variables ?? {})) {
+    assert.ok(!name.startsWith(MIGRATION_VAR_PREFIX), `Reserved migration variable already exists: ${name}`);
+  }
+  const expression = value => {
+    if (typeof value === 'boolean') return value ? 'true' : 'false';
+    if (typeof value === 'string') {
+      return value.startsWith('[') && !value.startsWith('[[')
+        ? value.slice(1, -1) : `'${value.replaceAll("'", "''")}'`;
     }
+    throw new Error(`Unsupported ARM expression value type: ${typeof value}`);
+  };
+  const combineConditions = (parentCondition, ownCondition) => {
+    if (ownCondition === undefined) return parentCondition;
+    if (parentCondition === true) return ownCondition;
+    return `[and(${expression(parentCondition)}, ${expression(ownCondition)})]`;
+  };
+  const buildEntry = (type, name, condition, scope, copyName, rawDependsOn) => ({
+    type,
+    name,
+    condition,
+    scope: scope ?? null,
+    copyName: copyName ?? null,
+    dependsOn: condition === true
+      ? rawDependsOn
+      : `[if(${expression(condition)}, createArray(${rawDependsOn.map(expression).join(', ')}), createArray())]`
+  });
+
+  const staticDependencies = [];
+  const copyVariables = {};
+  const copyExpressions = [];
+  let copyCounter = 0;
+
+  function visit(resource, parent) {
     assert.notEqual(resource.type.toLowerCase(), 'microsoft.resources/deployments',
       'Snapshot proof does not support nested deployments.');
-    const expression = value => value.startsWith('[') && !value.startsWith('[[')
-      ? value.slice(1, -1) : `'${value.replaceAll("'", "''")}'`;
     const type = parent ? `${parent.type}/${resource.type}` : resource.type;
     const name = parent
       ? `[concat(${expression(parent.name)}, '/', ${expression(resource.name)})]`
       : resource.name;
-    dependencies.push({
-      type,
-      name,
-      dependsOn: resource.dependsOn ?? []
-    });
-    for (const child of resource.resources ?? []) visit(child, { type, name });
+    const condition = combineConditions(parent?.condition ?? true, resource.condition);
+    const scope = resource.scope ?? parent?.scope ?? null;
+    const rawDependsOn = resource.dependsOn ?? [];
+
+    if ('copy' in resource) {
+      assert.ok(!parent?.copy, 'Snapshot proof does not support nested resource copy loops.');
+      assert.ok(typeof resource.copy?.name === 'string' && resource.copy.name.length > 0,
+        'Resource copy must declare a non-empty name.');
+      assert.ok(resource.copy.count !== undefined, 'Resource copy must declare a count.');
+      const copyName = resource.copy.name;
+      const varName = `${MIGRATION_VAR_PREFIX}${copyCounter++}`;
+      const q = v => qualifyCopyIndex(v, copyName);
+      copyVariables[varName] = {
+        copy: [{
+          name: copyName,
+          count: resource.copy.count,
+          input: buildEntry(type, q(name), q(condition), q(scope), copyName, rawDependsOn.map(q))
+        }]
+      };
+      copyExpressions.push(`variables('${varName}')['${copyName.replaceAll("'", "''")}']`);
+      for (const child of resource.resources ?? []) {
+        assert.ok(!('copy' in child), 'Snapshot proof does not support nested resource copy loops.');
+        const childType = `${type}/${child.type}`;
+        const childName = `[concat(${expression(name)}, '/', ${expression(child.name)})]`;
+        const childCond = combineConditions(condition, child.condition);
+        const childScope = child.scope ?? scope ?? null;
+        const childVar = `${MIGRATION_VAR_PREFIX}${copyCounter++}`;
+        copyVariables[childVar] = {
+          copy: [{
+            name: copyName,
+            count: resource.copy.count,
+            input: buildEntry(childType, q(childName), q(childCond), q(childScope), copyName, (child.dependsOn ?? []).map(q))
+          }]
+        };
+        copyExpressions.push(`variables('${childVar}')['${copyName.replaceAll("'", "''")}']`);
+      }
+      return;
+    }
+
+    staticDependencies.push(buildEntry(type, name, condition, scope, null, rawDependsOn));
+    for (const child of resource.resources ?? []) {
+      visit(child, { type, name, condition, scope, copy: null });
+    }
   }
-  for (const resource of template.resources) visit(resource);
+
+  for (const resource of template.resources) visit(resource, null);
+
+  if (copyExpressions.length === 0) {
+    return {
+      ...template,
+      outputs: {
+        ...template.outputs,
+        [DEPENDENCIES_OUTPUT]: { type: 'array', value: staticDependencies }
+      }
+    };
+  }
+
+  const variables = { ...template.variables, ...copyVariables };
+  const concatParts = [];
+  if (staticDependencies.length > 0) {
+    const staticVar = `${MIGRATION_VAR_PREFIX}static`;
+    variables[staticVar] = staticDependencies;
+    concatParts.push(`variables('${staticVar}')`);
+  }
+  concatParts.push(...copyExpressions);
+  const value = concatParts.length === 1
+    ? `[${concatParts[0]}]`
+    : `[concat(${concatParts.join(', ')})]`;
+
   return {
     ...template,
+    variables,
     outputs: {
       ...template.outputs,
-      [DEPENDENCIES_OUTPUT]: { type: 'array', value: dependencies }
+      [DEPENDENCIES_OUTPUT]: { type: 'array', value }
     }
   };
 }
@@ -80,12 +186,19 @@ function normalizeArmResourceIdTypes(value) {
   return hasResource ? parts.join('/') : value;
 }
 
-function normalizeResourceIdTypesDeep(value) {
-  if (typeof value === 'string') return normalizeArmResourceIdTypes(value);
-  if (Array.isArray(value)) return value.map(normalizeResourceIdTypesDeep);
+function normalizeSnapshotValueDeep(value, escapedLiterals = new Set()) {
+  if (typeof value === 'string') {
+    if (/^\[.*\]$/s.test(value)) {
+      return canonicalizeRuntimeExpression(value, normalizeArmResourceIdTypes, escapedLiterals);
+    }
+    return normalizeArmResourceIdTypes(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => normalizeSnapshotValueDeep(item, escapedLiterals));
+  }
   if (value && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value).map(([key, child]) => [key, normalizeResourceIdTypesDeep(child)])
+      Object.entries(value).map(([key, child]) => [key, normalizeSnapshotValueDeep(child, escapedLiterals)])
     );
   }
   return value;
@@ -137,11 +250,14 @@ function assertComparableContracts(original, compiled) {
     'Output contracts differ.');
 }
 
-function assertFullyEvaluated(snapshot) {
+function assertFullyEvaluated(snapshot, options = {}) {
   assert.deepStrictEqual(snapshot.diagnostics, [], 'Snapshot evaluation produced diagnostics.');
+  const escapedLiterals = options.escapedLiterals ?? new Set();
   function visit(value) {
     if (typeof value === 'string') {
-      assert.ok(!/^\[.*\]$/s.test(value), `Snapshot contains an unresolved or ambiguous expression: ${value}`);
+      if (/^\[.*\]$/s.test(value)) {
+        canonicalizeRuntimeExpression(value, normalizeArmResourceIdTypes, escapedLiterals);
+      }
     } else if (value && typeof value === 'object') {
       for (const child of Object.values(value)) visit(child);
     }
@@ -184,10 +300,24 @@ function prepareSnapshotTemplates(original, compiled, cases, syntheticSecurePara
   });
 }
 
-function resolveDependencyTarget(entry, resources) {
+function normalizeScopeValue(scope, context) {
+  if (scope === null || scope === undefined) return null;
+  const normalized = normalizeArmResourceIdTypes(scope);
+  if (/^\/subscriptions\//i.test(normalized) || /^\/providers\//i.test(normalized)) {
+    return normalized;
+  }
+  if (context?.subscriptionId && context?.resourceGroup) {
+    return normalizeArmResourceIdTypes(
+      `/subscriptions/${context.subscriptionId}/resourceGroups/${context.resourceGroup}/providers/${scope}`
+    );
+  }
+  return normalized;
+}
+
+function resolveDependencyTarget(entry, resources, declaredCopyNames = new Set()) {
   const normalizedFull = normalizeArmResourceIdTypes(entry);
   if (/^\/subscriptions\//i.test(normalizedFull) || /^\/providers\//i.test(normalizedFull)) {
-    return normalizedFull;
+    return [normalizedFull];
   }
 
   const relativeProbe = normalizeArmResourceIdTypes(`/providers/${entry}`);
@@ -209,17 +339,41 @@ function resolveDependencyTarget(entry, resources) {
 
   for (const matches of tiers) {
     const found = [...new Set(resources.filter(matches).map(resource => resource.id))];
-    if (found.length === 1) return found[0];
+    if (found.length === 1) return [found[0]];
     if (found.length > 1) {
       throw new Error(`Ambiguous dependsOn shorthand "${entry}" matches multiple resources: ${found.join(', ')}`);
     }
   }
 
+  if (declaredCopyNames.has(entry)) {
+    return [...new Set(resources.filter(resource => resource.copyName === entry).map(resource => resource.id))];
+  }
+
   throw new Error(`Unresolved dependsOn shorthand "${entry}" does not match any resource in the template.`);
 }
 
-function canonicalizeDependencyProof(snapshot) {
-  const result = normalizeResourceIdTypesDeep(structuredClone(snapshot));
+function activeDependenciesFromSnapshot(snapshot) {
+  const dependencies = snapshot.outputs?.[DEPENDENCIES_OUTPUT];
+  assert.ok(Array.isArray(dependencies), 'Snapshot has no dependency proof output array.');
+  return dependencies.filter(entry => {
+    if (entry.condition === undefined) return true;
+    assert.equal(typeof entry.condition, 'boolean',
+      `Resource condition for ${entry.type}/${entry.name} did not evaluate to a boolean.`);
+    return entry.condition;
+  });
+}
+
+function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
+  const escapedLiterals = options.escapedLiterals ?? new Set();
+  const declaredCopyNames = options.declaredCopyNames ?? new Set();
+  const result = normalizeSnapshotValueDeep(structuredClone(snapshot), escapedLiterals);
+  const activeDeps = activeDependenciesFromSnapshot(result);
+  const copyNameByKey = new Map();
+  for (const dep of activeDeps) {
+    if (dep.copyName) {
+      copyNameByKey.set(`${dep.type.toLowerCase()}|${dep.name}`, dep.copyName);
+    }
+  }
   const declaredResources = result.predictedResources.map(resource => {
     const lowerType = resource.type.toLowerCase();
     resource.type = lowerType;
@@ -229,17 +383,27 @@ function canonicalizeDependencyProof(snapshot) {
       lowerType,
       name: resource.name,
       leafName: resource.name.split('/').at(-1),
-      relativeId: providersIndex >= 0 ? resource.id.slice(providersIndex + '/providers/'.length) : null
+      relativeId: providersIndex >= 0 ? resource.id.slice(providersIndex + '/providers/'.length) : null,
+      copyName: copyNameByKey.get(`${lowerType}|${resource.name}`) ?? null
     };
   });
-  // Only the synthetic graph resolves ARM dependsOn shorthands and treats edge
-  // order as irrelevant. Resource data and user outputs still require exact array order.
-  for (const resource of result.outputs[DEPENDENCIES_OUTPUT]) {
-    resource.type = resource.type.toLowerCase();
-    resource.dependsOn = resource.dependsOn
-      .map(entry => resolveDependencyTarget(entry, declaredResources))
-      .sort();
-  }
+  // Only the synthetic graph resolves ARM dependsOn shorthands, normalizes
+  // resource scopes, and treats edge order as irrelevant. Resource data and
+  // user outputs still require exact array order.
+  result.outputs[DEPENDENCIES_OUTPUT] = activeDeps.map(resource => {
+    const { copyName, condition, scope, ...rest } = resource;
+    const normalized = {
+      ...rest,
+      type: resource.type.toLowerCase(),
+      dependsOn: resource.dependsOn
+        .flatMap(entry => resolveDependencyTarget(entry, declaredResources, declaredCopyNames))
+        .sort()
+    };
+    if (scope !== undefined && scope !== null) {
+      normalized.scope = normalizeScopeValue(scope, context);
+    }
+    return normalized;
+  });
   return result;
 }
 
@@ -251,6 +415,14 @@ async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, ex
   assert.equal(new Set(cases.map(item => item.name)).size, cases.length, 'Case names must be unique.');
   const [originalSnapshot, compiledSnapshot] = prepareSnapshotTemplates(
     original, compiled, cases, syntheticSecureParameters);
+  const escapedLiterals = new Set([
+    ...collectEscapedLiterals(original),
+    ...collectEscapedLiterals(compiled)
+  ]);
+  const copyNamesByLabel = {
+    original: collectDeclaredCopyNames(original.resources),
+    compiled: collectDeclaredCopyNames(compiled.resources)
+  };
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-snapshots-'));
   const client = existingClient || createBicepRpcClient(bicep);
   try {
@@ -288,15 +460,22 @@ async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, ex
         assert.ok(typeof response?.snapshot === 'string' && response.snapshot.length > 0,
           `${scenario.name} (${label}): snapshot returned no content.`);
         const snapshot = parseExactJson(response.snapshot);
-        assertFullyEvaluated(snapshot);
+        assertFullyEvaluated(snapshot, { escapedLiterals });
         assert.ok(Array.isArray(snapshot.predictedResources), 'Snapshot has no predicted resource list.');
-        assert.equal(snapshot.predictedResources.length, snapshot.outputs[DEPENDENCIES_OUTPUT].length,
+        const activeDeps = activeDependenciesFromSnapshot(snapshot);
+        assert.equal(snapshot.predictedResources.length, activeDeps.length,
           'Snapshot omitted resources; partial prediction cannot prove equivalence.');
         evaluated[label] = snapshot;
       }
       assertEquivalentTemplates(
-        JSON.stringify(canonicalizeDependencyProof(evaluated.original)),
-        JSON.stringify(canonicalizeDependencyProof(evaluated.compiled))
+        JSON.stringify(canonicalizeDependencyProof(evaluated.original, context, {
+          escapedLiterals,
+          declaredCopyNames: copyNamesByLabel.original
+        })),
+        JSON.stringify(canonicalizeDependencyProof(evaluated.compiled, context, {
+          escapedLiterals,
+          declaredCopyNames: copyNamesByLabel.compiled
+        }))
       );
     }
     console.log(`Snapshot equality passed for ${cases.length} simulated cases, including dependency outputs.`);
