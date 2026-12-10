@@ -102,7 +102,7 @@ function canonicalizeDependencyProof(snapshot) {
   return result;
 }
 
-async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
+async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, existingClient) {
   const original = parseExactJson(fs.readFileSync(originalPath, 'utf8'));
   const compiled = parseExactJson(fs.readFileSync(compiledPath, 'utf8'));
   assertComparableContracts(original, compiled);
@@ -110,7 +110,7 @@ async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
   assert.ok(cases.length >= 3, 'At least three simulated cases are required.');
   assert.equal(new Set(cases.map(item => item.name)).size, cases.length, 'Case names must be unique.');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-snapshots-'));
-  const client = createBicepRpcClient(bicep);
+  const client = existingClient || createBicepRpcClient(bicep);
   try {
     for (const [label, template] of [['original', original], ['compiled', compiled]]) {
       fs.writeFileSync(path.join(directory, `${label}.json`), JSON.stringify(addDependencyProof(template)));
@@ -159,7 +159,7 @@ async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
     }
     console.log(`Snapshot equality passed for ${cases.length} simulated cases, including dependency outputs.`);
   } finally {
-    client.close();
+    if (!existingClient) client.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
 }
