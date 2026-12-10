@@ -174,6 +174,25 @@ allowed values, boundaries, and relevant Boolean/array variations. Vary similar
 parameters independently: identical gallery and image names could hide a swap.
 If meaningful coverage is not possible, leave the sample unchanged.
 
+Native snapshots leave secure parameters unresolved. For templates with secure
+parameters, add `"syntheticSecureParameters": ["password", "credentials"]` alongside
+`cases`, listing every secure parameter and no others. This is an explicit
+declaration that their fixture values are synthetic, not a way to supply real
+credentials. Every scenario must override every secure parameter with a synthetic
+value of the correct type, even if the original declares a default. Always use
+obvious placeholders: `PLACEHOLDER_SECURE_VALUE` for secure strings and, for
+example, `{ "token": "PLACEHOLDER_SECURE_VALUE" }` for secure objects. Keep secure
+fixture values constant across scenarios; varying them does not need coverage.
+Vary non-secure inputs to provide the required distinct scenarios instead.
+
+The helper checks the unchanged original and compiled contracts first, then
+evaluates temporary copies with those parameters made non-secure and their
+defaults removed. Neither deployment artifact is modified. Secure defaults are
+checked structurally, not executed; continue to test omitted non-secure defaults.
+Inputs and snapshots contain fixture values in plaintext: never use real secrets
+or Key Vault references. Review this declaration and the values carefully.
+Unresolved expressions and all other proof failures remain blockers.
+
 Verify equivalence across the scenarios in `cases.json`:
 
 ```sh

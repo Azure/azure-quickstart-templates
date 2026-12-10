@@ -92,6 +92,41 @@ function assertFullyEvaluated(snapshot) {
   visit(snapshot);
 }
 
+function prepareSnapshotTemplates(original, compiled, cases, syntheticSecureParameters = []) {
+  assertComparableContracts(original, compiled);
+  const secureParameters = Object.entries(original.parameters ?? {})
+    .filter(([, parameter]) => ['securestring', 'secureobject'].includes(parameter.type.toLowerCase()));
+  assert.ok(Array.isArray(syntheticSecureParameters) &&
+    syntheticSecureParameters.every(name => typeof name === 'string'),
+    'syntheticSecureParameters must be an array of parameter names.');
+  assert.equal(new Set(syntheticSecureParameters).size, syntheticSecureParameters.length,
+    'syntheticSecureParameters must not contain duplicates.');
+  assert.deepStrictEqual([...syntheticSecureParameters].sort(), secureParameters.map(([name]) => name).sort(),
+    'Declare every secure parameter, and no others, in syntheticSecureParameters; use synthetic values only.');
+  for (const scenario of cases) {
+    for (const [name, parameter] of secureParameters) {
+      assert.ok(Object.hasOwn(scenario.parameters, name),
+        `${scenario.name}: explicitly supply synthetic secure parameter ${name}, even when it has a default.`);
+      const value = scenario.parameters[name];
+      assert.ok(parameter.type.toLowerCase() === 'securestring'
+        ? typeof value === 'string'
+        : value !== null && typeof value === 'object' && !Array.isArray(value),
+        `${scenario.name}: synthetic secure parameter ${name} has the wrong type.`);
+    }
+  }
+  if (secureParameters.length === 0) return [original, compiled];
+  // Native snapshots leave secure inputs unresolved. Only evaluation copies use
+  // plain types; exact contracts were checked above, and every value is explicit.
+  return [original, compiled].map(template => {
+    const parameters = { ...template.parameters };
+    for (const [name] of secureParameters) {
+      const { defaultValue, ...parameter } = parameters[name];
+      parameters[name] = { ...parameter, type: parameter.type.toLowerCase().replace('secure', '') };
+    }
+    return { ...template, parameters };
+  });
+}
+
 function canonicalizeDependencyProof(snapshot) {
   const result = structuredClone(snapshot);
   // Only the synthetic graph treats edge order as irrelevant. Resource data
@@ -105,10 +140,11 @@ function canonicalizeDependencyProof(snapshot) {
 function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
   const original = parseExactJson(fs.readFileSync(originalPath, 'utf8'));
   const compiled = parseExactJson(fs.readFileSync(compiledPath, 'utf8'));
-  assertComparableContracts(original, compiled);
-  const { cases } = parseExactJson(fs.readFileSync(casesPath, 'utf8'));
+  const { cases, syntheticSecureParameters } = parseExactJson(fs.readFileSync(casesPath, 'utf8'));
   assert.ok(cases.length >= 3, 'At least three simulated cases are required.');
   assert.equal(new Set(cases.map(item => item.name)).size, cases.length, 'Case names must be unique.');
+  const [originalSnapshot, compiledSnapshot] = prepareSnapshotTemplates(
+    original, compiled, cases, syntheticSecureParameters);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-snapshots-'));
   try {
     const parametersPath = path.join(directory, 'case.bicepparam');
@@ -127,7 +163,7 @@ function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
         '--resource-group', context.resourceGroup, '--location', context.location,
         '--deployment-name', context.deploymentName];
       const evaluated = {};
-      for (const [label, template] of [['original', original], ['compiled', compiled]]) {
+      for (const [label, template] of [['original', originalSnapshot], ['compiled', compiledSnapshot]]) {
         fs.writeFileSync(templatePath, JSON.stringify(addDependencyProof(template)));
         const result = spawnSync(bicep, args, { encoding: 'utf8' });
         if (result.error) throw result.error;
@@ -179,5 +215,5 @@ if (require.main === module) {
 
 module.exports = {
   addDependencyProof, assertComparableContracts, assertFullyEvaluated,
-  canonicalizeDependencyProof, parseExactJson, runSnapshotCases
+  canonicalizeDependencyProof, parseExactJson, prepareSnapshotTemplates, runSnapshotCases
 };
