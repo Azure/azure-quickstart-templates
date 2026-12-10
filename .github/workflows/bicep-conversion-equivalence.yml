@@ -1,0 +1,66 @@
+name: Bicep conversion equivalence
+
+on:
+  workflow_call:
+    outputs:
+      verified_samples:
+        description: Conversion-only samples with passing equivalence checks
+        value: ${{ jobs.conversions.outputs.verified_samples }}
+
+permissions:
+  contents: read
+
+jobs:
+  conversions:
+    runs-on: ubuntu-latest
+    outputs:
+      verified_samples: ${{ steps.verified.outputs.samples }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Fetch the comparison base
+        shell: bash
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BASE_REVISION" =~ ^[0-9a-f]{40}$ || "$BASE_REVISION" == "0000000000000000000000000000000000000000" ]]; then
+            echo "No valid comparison base is available for this event." >&2
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_REVISION"
+
+      # Fixed for this one-time migration: compiler upgrades can change generated
+      # JSON and snapshots. Do not follow the deployment workflow's dynamic versions.
+      - name: Install pinned Bicep CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-linux-x64 \
+            --output "$RUNNER_TEMP/bicep"
+          echo "0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5  $RUNNER_TEMP/bicep" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/bicep"
+          "$RUNNER_TEMP/bicep" --version
+
+      - name: Verify generated JSON and equivalence against the base
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/bicep-migration/test-bicep-conversions.sh "$RUNNER_TEMP/bicep" --base-ref "$BASE_REVISION"
+
+      - name: Report verified conversion-only samples
+        id: verified
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          samples=$(node .github/scripts/bicep-migration/list-conversion-only-samples.cjs "$BASE_REVISION")
+          echo "samples=$samples" >> "$GITHUB_OUTPUT"
+          echo "Verified conversion-only samples: $samples" >> "$GITHUB_STEP_SUMMARY"
