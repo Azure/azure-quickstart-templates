@@ -137,7 +137,7 @@ function canonicalizeDependencyProof(snapshot) {
   return result;
 }
 
-function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, createBaselines = false) {
+function runSnapshotCases(originalPath, compiledPath, casesPath, bicep) {
   const original = parseExactJson(fs.readFileSync(originalPath, 'utf8'));
   const compiled = parseExactJson(fs.readFileSync(compiledPath, 'utf8'));
   const { cases, syntheticSecureParameters } = parseExactJson(fs.readFileSync(casesPath, 'utf8'));
@@ -152,7 +152,6 @@ function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, createBa
     const templatePath = path.join(directory, 'template.json');
     for (const scenario of cases) {
       assert.match(scenario.name, /^[a-z0-9-]+$/, 'Unsafe snapshot case name.');
-      const baselinePath = path.join(path.dirname(casesPath), `${scenario.name}.snapshot.json`);
       const parameters = Object.entries(scenario.parameters)
         .map(([name, value]) => `param ${name} = ${toBicepValue(value)}`).join('\n');
       fs.writeFileSync(parametersPath, `using './template.json'\n\n${parameters}\n`);
@@ -163,6 +162,7 @@ function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, createBa
         '--tenant-id', context.tenantId, '--subscription-id', context.subscriptionId,
         '--resource-group', context.resourceGroup, '--location', context.location,
         '--deployment-name', context.deploymentName];
+      const evaluated = {};
       for (const [label, template] of [['original', originalSnapshot], ['compiled', compiledSnapshot]]) {
         fs.writeFileSync(templatePath, JSON.stringify(addDependencyProof(template)));
         const result = spawnSync(bicep, args, { encoding: 'utf8' });
@@ -175,14 +175,12 @@ function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, createBa
         assert.ok(Array.isArray(snapshot.predictedResources), 'Snapshot has no predicted resource list.');
         assert.equal(snapshot.predictedResources.length, snapshot.outputs[DEPENDENCIES_OUTPUT].length,
           'Snapshot omitted resources; partial prediction cannot prove equivalence.');
-        if (label === 'original' && createBaselines) {
-          assert.ok(!fs.existsSync(baselinePath), `Refusing to overwrite baseline: ${baselinePath}`);
-          fs.writeFileSync(baselinePath, snapshotText);
-        }
-        const baseline = parseExactJson(fs.readFileSync(baselinePath, 'utf8'));
-        assertEquivalentTemplates(JSON.stringify(canonicalizeDependencyProof(baseline)),
-          JSON.stringify(canonicalizeDependencyProof(snapshot)));
+        evaluated[label] = snapshot;
       }
+      assertEquivalentTemplates(
+        JSON.stringify(canonicalizeDependencyProof(evaluated.original)),
+        JSON.stringify(canonicalizeDependencyProof(evaluated.compiled))
+      );
     }
     console.log(`Snapshot equality passed for ${cases.length} simulated cases, including dependency outputs.`);
   } finally {
@@ -206,9 +204,9 @@ function toBicepValue(value) {
 if (require.main === module) {
   try {
     const args = process.argv.slice(2);
-    assert.ok(args.length === 4 || (args.length === 5 && args[4] === '--create-baselines'),
-      'Usage: node snapshot-arm-equivalence.cjs <original.json> <compiled.json> <cases.json> <bicep> [--create-baselines]');
-    runSnapshotCases(...args.slice(0, 4), args[4] === '--create-baselines');
+    assert.equal(args.length, 4,
+      'Usage: node snapshot-arm-equivalence.cjs <original.json> <compiled.json> <cases.json> <bicep>');
+    runSnapshotCases(...args);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
