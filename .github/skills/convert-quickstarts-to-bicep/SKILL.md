@@ -207,13 +207,25 @@ compares their predicted resources and dependency outputs directly—no committe
 
 The helper also checks contracts and evaluates synthetic resource/dependency
 outputs, since native snapshots omit dependency edges. Within snapshot
-equivalence, ARM resource types (and type segments in resource IDs) and
-parameter/output type names are compared case-insensitively, legacy `dependsOn`
-shorthands (bare names or `<type>/<name>`) are unambiguously resolved to full
-resource IDs, and valid 4-part original `contentVersion` values are accepted
-against Bicep's `1.0.0.0`. Diagnostics, unresolved expressions, ambiguous or
-unresolved `dependsOn` targets, incomplete predictions, and unsupported shapes
-remain blockers.
+equivalence:
+- ARM resource types (and type segments in resource IDs) and parameter/output
+  type names are compared case-insensitively.
+- Legacy `dependsOn` shorthands (bare names, `<type>/<name>`, relative IDs, and
+  `copy` loop names) are unambiguously resolved to full resource IDs.
+- Valid 4-part original `contentVersion` values are accepted against Bicep's
+  `1.0.0.0`.
+- Resource `condition`, non-nested resource `copy`, and extension `scope` are
+  evaluated and checked for completeness; cover both `true`/`false` branches
+  and multiple loop counts in `cases.json`.
+- Residual runtime-only ARM expressions (`reference`, `list*`, `environment`,
+  `utcNow`, `newGuid`) wrapped only in pure combinators are canonicalized (for
+  example `format` vs. `concat`) and compared, with a collision guard against
+  escaped `[[...` literals.
+
+Diagnostics, disallowed unresolved expressions (`parameters`, `variables`,
+`externalInputs`, `deployment`, `unknown`), ambiguous or unresolved `dependsOn`
+targets, nested `Microsoft.Resources/deployments`, nested `copy` loops, and
+incomplete predictions remain blockers.
 Snapshot agreement is evidence for the tested inputs, not universal proof.
 
 ## 5. Register and finish accepted conversions
