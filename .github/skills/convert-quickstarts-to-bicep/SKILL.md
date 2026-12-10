@@ -219,8 +219,9 @@ equivalence:
   and multiple loop counts in `cases.json`.
 - Residual runtime-only ARM expressions (`reference`, `list*`, `environment`,
   `utcNow`, `newGuid`) wrapped only in pure combinators are canonicalized (for
-  example `format` vs. `concat`) and compared, with a collision guard against
-  escaped `[[...` literals.
+  example `format` vs. `concat`, or zero-argument `true()` and `false()` vs. Boolean
+  literals) and compared, with a collision guard against escaped `[[...` literals.
+  Boolean constants do not themselves qualify as runtime functions.
 
 Diagnostics, disallowed unresolved expressions (`parameters`, `variables`,
 `externalInputs`, `deployment`, `unknown`), ambiguous or unresolved `dependsOn`

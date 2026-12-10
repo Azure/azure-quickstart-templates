@@ -58,6 +58,19 @@ test('canonicalizeRuntimeExpression matches concat vs format and normalizes reso
   assert.notEqual(refA, refDifferentApi);
 });
 
+test('canonicalizeRuntimeExpression treats zero-argument Boolean calls as literals', () => {
+  const canonicalize = condition => canonicalizeRuntimeExpression(
+    `[if(${condition}, reference('primary').value, reference('secondary').value)]`,
+    normalizeArmResourceIdTypes
+  );
+
+  assert.equal(canonicalize('TrUe()'), canonicalize('true'));
+  assert.equal(canonicalize('false()'), canonicalize('false'));
+  assert.notEqual(canonicalize('true()'), canonicalize('false()'));
+  assert.throws(() => canonicalize('true(1)'), /Disallowed unresolved function "true"/);
+  assert.throws(() => canonicalize('false(1)'), /Disallowed unresolved function "false"/);
+});
+
 test('canonicalizeRuntimeExpression rejects disallowed unresolved functions and escaped literal collisions', () => {
   for (const expr of [
     "[parameters('secret')]",
@@ -69,6 +82,10 @@ test('canonicalizeRuntimeExpression rejects disallowed unresolved functions and 
   ]) {
     assert.throws(() => canonicalizeRuntimeExpression(expr, normalizeArmResourceIdTypes));
   }
+  assert.throws(
+    () => canonicalizeRuntimeExpression('[true()]', normalizeArmResourceIdTypes),
+    /without an allowed runtime function/
+  );
 
   const escaped = collectEscapedLiterals({ resources: [{ tags: { v: '[[environment().suffixes.storage]' } }] });
   assert.throws(
