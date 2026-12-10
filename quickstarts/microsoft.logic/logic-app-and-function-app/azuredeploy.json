@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "6233349241580155431"
+    }
+  },
   "parameters": {
     "LogicAppName": {
       "type": "string",
@@ -31,19 +38,16 @@
     "branch": "master",
     "functionName": "Echo",
     "hostingPlanName": "[parameters('functionAppName')]",
-    "storageAccountName": "[concat('azfunctions', uniquestring(resourceGroup().id))]",
+    "storageAccountName": "[format('azfunctions{0}', uniqueString(resourceGroup().id))]",
     "LogicAppLocation": "[parameters('location')]",
     "storageAccountType": "Standard_LRS"
   },
   "resources": [
     {
-      "name": "[parameters('LogicAppName')]",
       "type": "Microsoft.Logic/workflows",
-      "location": "[variables('LogicAppLocation')]",
       "apiVersion": "2019-05-01",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/sites/sourcecontrols', parameters('functionAppName'), 'web')]"
-      ],
+      "name": "[parameters('LogicAppName')]",
+      "location": "[variables('LogicAppLocation')]",
       "tags": {
         "displayName": "LogicApp"
       },
@@ -78,20 +82,22 @@
             "Request": {
               "type": "Request",
               "kind": "Http",
-              "inputs": {
-              }
+              "inputs": {}
             }
           },
           "contentVersion": "1.0.0.0",
           "outputs": {}
         },
         "parameters": {}
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites/sourcecontrols', parameters('functionAppName'), 'web')]"
+      ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
-      "name": "[variables('storageAccountName')]",
       "apiVersion": "2019-06-01",
+      "name": "[variables('storageAccountName')]",
       "location": "[parameters('location')]",
       "kind": "StorageV2",
       "sku": {
@@ -113,30 +119,26 @@
       }
     },
     {
-      "apiVersion": "2019-08-01",
       "type": "Microsoft.Web/sites",
+      "apiVersion": "2019-08-01",
       "name": "[parameters('functionAppName')]",
       "location": "[parameters('location')]",
       "kind": "functionapp",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
-      ],
       "properties": {
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]",
         "siteConfig": {
           "appSettings": [
             {
               "name": "AzureWebJobsDashboard",
-              "value": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';EndpointSuffix=', environment().suffixes.storage, ';AccountKey=',listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').keys[0].value)]"
+              "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};EndpointSuffix={1};AccountKey={2}', variables('storageAccountName'), environment().suffixes.storage, listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').keys[0].value)]"
             },
             {
               "name": "AzureWebJobsStorage",
-              "value": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';EndpointSuffix=', environment().suffixes.storage, ';AccountKey=',listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').keys[0].value)]"
+              "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};EndpointSuffix={1};AccountKey={2}', variables('storageAccountName'), environment().suffixes.storage, listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').keys[0].value)]"
             },
             {
               "name": "WEBSITE_CONTENTAZUREFILECONNECTIONSTRING",
-              "value": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';EndpointSuffix=', environment().suffixes.storage, ';AccountKey=',listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').keys[0].value)]"
+              "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};EndpointSuffix={1};AccountKey={2}', variables('storageAccountName'), environment().suffixes.storage, listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').keys[0].value)]"
             },
             {
               "name": "WEBSITE_CONTENTSHARE",
@@ -153,23 +155,23 @@
           ]
         }
       },
-      "resources": [
-        {
-          "apiVersion": "2019-08-01",
-          "name": "web",
-          "type": "sourcecontrols",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/Sites', parameters('functionAppName'))]"
-          ],
-          "properties": {
-            "RepoUrl": "[variables('repoUrl')]",
-            "branch": "[variables('branch')]",
-            "IsManualIntegration": true
-          }
-        }
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/sourcecontrols",
+      "apiVersion": "2019-08-01",
+      "name": "[format('{0}/{1}', parameters('functionAppName'), 'web')]",
+      "properties": {
+        "RepoUrl": "[variables('repoUrl')]",
+        "branch": "[variables('branch')]",
+        "IsManualIntegration": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('functionAppName'))]"
       ]
     }
-  ],
-  "outputs": {
-  }
+  ]
 }

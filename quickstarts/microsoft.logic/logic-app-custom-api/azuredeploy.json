@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "14924251889279945904"
+    }
+  },
   "parameters": {
     "tenantId": {
       "type": "string",
@@ -59,8 +66,8 @@
       }
     },
     "svcPlanSize": {
-      "defaultValue": "S1",
       "type": "string",
+      "defaultValue": "S1",
       "metadata": {
         "description": "The instance size of the app."
       }
@@ -87,42 +94,37 @@
     },
     {
       "type": "Microsoft.Web/sites",
-      "kind": "api",
       "apiVersion": "2020-12-01",
       "name": "[parameters('webAppName')]",
+      "kind": "api",
       "location": "[parameters('location')]",
-      "resources": [
-        {
-          "apiVersion": "2018-11-01",
-          "name": "web",
-          "type": "config",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/Sites', parameters('webAppName'))]"
-          ],
-          "properties": {
-            "siteAuthEnabled": true,
-            "siteAuthSettings": {
-              "clientId": "[parameters('webAppClientId')]",
-              "issuer": "[concat('https://sts.windows.net/', parameters('tenantId') , '/')]"
-            }
-          }
-        }
-      ],
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/serverfarms/', parameters('svcPlanName'))]"
-      ],
       "properties": {
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('svcPlanName'))]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', parameters('svcPlanName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "apiVersion": "2018-11-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'web')]",
+      "properties": {
+        "siteAuthEnabled": true,
+        "siteAuthSettings": {
+          "clientId": "[parameters('webAppClientId')]",
+          "issuer": "[format('https://sts.windows.net/{0}/', parameters('tenantId'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
     },
     {
       "type": "Microsoft.Logic/workflows",
       "apiVersion": "2019-05-01",
       "name": "[parameters('logicAppName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
-      ],
       "properties": {
         "definition": {
           "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
@@ -146,13 +148,13 @@
             "pingSite": {
               "type": "Http",
               "inputs": {
-                "uri": "[concat('https://', reference(resourceId('Microsoft.Web/sites', parameters('webAppName'))).hostNames[0])]",
+                "uri": "[format('https://{0}', reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2020-12-01').hostNames[0])]",
                 "method": "Get",
                 "authentication": {
                   "type": "ActiveDirectoryOAuth",
                   "tenant": "[parameters('tenantId')]",
                   "audience": "[parameters('webAppClientId')]",
-                  "clientId": "[parameters('logicAppClientId')]",
+                  "clientId": "[parameters('logicAppClientID')]",
                   "secret": "@parameters('clientSecret')"
                 }
               }
@@ -170,7 +172,10 @@
             "value": "[parameters('logicAppClientSecret')]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
     }
   ]
 }

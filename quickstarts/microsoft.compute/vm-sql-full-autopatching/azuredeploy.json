@@ -1,19 +1,24 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "10464311970291584923"
+    }
+  },
   "parameters": {
     "virtualMachineName": {
       "type": "string",
+      "defaultValue": "vmName",
       "metadata": {
         "description": "SQL Server Virtual Machine Name"
-      },
-      "defaultValue": "vmName"
+      }
     },
     "virtualMachineSize": {
       "type": "string",
-      "metadata": {
-        "description": "SQL Server Virtual Machine Size"
-      },
+      "defaultValue": "Standard_D2s_v3",
       "allowedValues": [
         "Standard_D2s_v3",
         "Standard_D2s_v3",
@@ -26,7 +31,9 @@
         "Standard_D8s_v3",
         "Standard_D16s_v3"
       ],
-      "defaultValue": "Standard_D2s_v3"
+      "metadata": {
+        "description": "SQL Server Virtual Machine Size"
+      }
     },
     "adminUsername": {
       "type": "string",
@@ -38,7 +45,7 @@
       "type": "securestring",
       "minLength": 12,
       "metadata": {
-        "description":  "SQL Server Virtual Machine Administrator Password"
+        "description": "SQL Server Virtual Machine Administrator Password"
       }
     },
     "location": {
@@ -50,7 +57,7 @@
     }
   },
   "variables": {
-    "storageAccountName": "[concat(uniqueString(resourceGroup().id),'storage')]",
+    "storageAccountName": "[format('{0}storage', uniqueString(resourceGroup().id))]",
     "vmNSGName": "ExistingNsg",
     "ipAddressName": "ExistingPip",
     "virtualNetworkName": "ExistingVNet",
@@ -59,10 +66,9 @@
   "resources": [
     {
       "type": "Microsoft.Storage/storageAccounts",
-      "name": "[variables('storageAccountName')]",
       "apiVersion": "2020-08-01-preview",
+      "name": "[variables('storageAccountName')]",
       "location": "[parameters('location')]",
-      "comments": "Storage account used to store VM disks",
       "tags": {
         "displayName": "Storage Account"
       },
@@ -74,20 +80,18 @@
     },
     {
       "type": "Microsoft.Network/networkSecurityGroups",
-      "name": "[variables('vmNSGName')]",
       "apiVersion": "2016-03-30",
+      "name": "[variables('vmNSGName')]",
       "location": "[parameters('location')]",
-      "comments": "NSG for the VM subnet.",
       "tags": {
         "displayName": "VM NSG"
       }
     },
     {
       "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[variables('ipAddressName')]",
       "apiVersion": "2016-03-30",
+      "name": "[variables('ipAddressName')]",
       "location": "[parameters('location')]",
-      "comments": " Public IP used by the Jump VM",
       "tags": {
         "displayName": "VM Public IP"
       },
@@ -98,16 +102,12 @@
     },
     {
       "type": "Microsoft.Network/virtualNetworks",
-      "name": "[variables('virtualNetworkName')]",
       "apiVersion": "2016-03-30",
+      "name": "[variables('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "comments": "Virtual network for overall solution",
       "tags": {
         "displayName": "Virtual Network"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups/', variables('vmNSGName'))]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -125,20 +125,19 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('vmNSGName'))]"
+      ]
     },
     {
       "type": "Microsoft.Network/networkInterfaces",
-      "name": "[variables('vmNicName')]",
       "apiVersion": "2016-03-30",
+      "name": "[variables('vmNicName')]",
       "location": "[parameters('location')]",
-      "comments": "NIC for the VM",
       "tags": {
         "displayName": "VM NIC"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -146,29 +145,27 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',variables('ipAddressName'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipAddressName'))]"
               },
               "subnet": {
-                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'),'default')]"
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), 'default')]"
               }
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachines",
-      "name": "[parameters('virtualMachineName')]",
       "apiVersion": "2017-03-30",
+      "name": "[parameters('virtualMachineName')]",
       "location": "[parameters('location')]",
-      "comments": "Windows VM",
       "tags": {
         "displayName": "Virtual Machine"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('storageAccountName'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces/', variables('vmNicName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('virtualMachineSize')]"
@@ -189,13 +186,13 @@
             "version": "latest"
           },
           "osDisk": {
-            "name":"[concat(parameters('virtualMachineName'), '_OSDisk')]", 
+            "name": "[format('{0}_OSDisk', parameters('virtualMachineName'))]",
             "caching": "ReadWrite",
             "createOption": "FromImage"
           },
           "dataDisks": [
             {
-              "name": "[concat(parameters('virtualMachineName'), '_DataDisk1')]",
+              "name": "[format('{0}_DataDisk1', parameters('virtualMachineName'))]",
               "createOption": "Empty",
               "lun": 0,
               "diskSizeGB": 1023,
@@ -213,19 +210,20 @@
         "diagnosticsProfile": {
           "bootDiagnostics": {
             "enabled": true,
-            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts/', variables('storageAccountName'))).primaryEndpoints.blob]"
+            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2020-08-01-preview').primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('vmNicName'))]"
+      ]
     },
     {
-      "apiVersion": "2015-06-15",
       "type": "Microsoft.Compute/virtualMachines/extensions",
-      "name": "[concat(parameters('virtualMachineName'), '/SqlIaasExtension')]",
+      "apiVersion": "2015-06-15",
+      "name": "[format('{0}/{1}', parameters('virtualMachineName'), 'SqlIaasExtension')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Compute/virtualMachines/', parameters('virtualMachineName'))]"
-      ],
       "properties": {
         "type": "SqlIaaSAgent",
         "publisher": "Microsoft.SqlServer.Management",
@@ -264,8 +262,10 @@
             }
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', parameters('virtualMachineName'))]"
+      ]
     }
   ]
 }
-
