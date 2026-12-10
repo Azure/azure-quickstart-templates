@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "3421600482910016043"
+    }
+  },
   "parameters": {
     "vmSku": {
       "type": "string",
@@ -11,18 +18,18 @@
     },
     "vmssName": {
       "type": "string",
+      "maxLength": 57,
       "metadata": {
         "description": "String used as a base for naming resources. Must be 3-57 characters in length and globally unique across Azure. A hash is prepended to this string for some resources, and resource-specific information is appended."
-      },
-      "maxLength": 57
+      }
     },
     "instanceCount": {
       "type": "int",
+      "minValue": 3,
+      "maxValue": 1000,
       "metadata": {
         "description": "Number of VM instances (1000 or less)."
-      },
-      "minValue": 3,
-      "maxValue": 1000
+      }
     },
     "adminUsername": {
       "type": "string",
@@ -59,31 +66,31 @@
     "namingInfix": "[toLower(substring(concat(parameters('vmssName'), uniqueString(resourceGroup().id)), 0, 9))]",
     "addressPrefix": "10.0.0.0/16",
     "subnetPrefix": "10.0.8.0/21",
-    "virtualNetworkName": "[concat(variables('namingInfix'), 'vnet')]",
-    "subnetName": "[concat(variables('namingInfix'), 'subnet')]",
-    "nicName": "[concat(variables('namingInfix'), 'nic')]",
-    "ipConfigName": "[concat(variables('namingInfix'), 'ipconfig')]",
+    "virtualNetworkName": "[format('{0}vnet', variables('namingInfix'))]",
+    "subnetName": "[format('{0}subnet', variables('namingInfix'))]",
+    "nicName": "[format('{0}nic', variables('namingInfix'))]",
+    "ipConfigName": "[format('{0}ipconfig', variables('namingInfix'))]",
     "imageReference": {
       "publisher": "Canonical",
       "offer": "UbuntuServer",
       "sku": "16.04-LTS",
       "version": "latest"
     },
-    "appGwPublicIPAddressName": "[concat(variables('namingInfix'), 'appGwPip')]",
-    "appGwName": "[concat(variables('namingInfix'), 'appGw')]",
-    "appGwPublicIPAddressID": "[resourceId('Microsoft.Network/publicIPAddresses',variables('appGwPublicIPAddressName'))]",
-    "appGwSubnetName": "[concat(variables('namingInfix'),'appGwSubnet')]",
+    "appGwPublicIPAddressName": "[format('{0}appGwPip', variables('namingInfix'))]",
+    "appGwName": "[format('{0}appGw', variables('namingInfix'))]",
+    "appGwPublicIPAddressID": "[resourceId('Microsoft.Network/publicIPAddresses', variables('appGwPublicIPAddressName'))]",
+    "appGwSubnetName": "[format('{0}appGwSubnet', variables('namingInfix'))]",
     "appGwSubnetPrefix": "10.0.1.0/24",
     "appGwSubnetID": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('appGwSubnetName'))]",
     "appGwFrontendPort": 80,
     "appGwBackendPort": 80,
-    "appGwBePoolName": "[concat(variables('namingInfix'), 'appGwBepool')]",
+    "appGwBePoolName": "[format('{0}appGwBepool', variables('namingInfix'))]",
     "linuxConfiguration": {
       "disablePasswordAuthentication": true,
       "ssh": {
         "publicKeys": [
           {
-            "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+            "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
             "keyData": "[parameters('adminPasswordOrKey')]"
           }
         ]
@@ -93,9 +100,9 @@
   "resources": [
     {
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2020-08-01",
       "name": "[variables('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2020-08-01",
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -120,22 +127,18 @@
     },
     {
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2017-04-01",
       "name": "[variables('appGwPublicIPAddressName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2017-04-01",
       "properties": {
         "publicIPAllocationMethod": "Dynamic"
       }
     },
     {
       "type": "Microsoft.Network/applicationGateways",
+      "apiVersion": "2017-04-01",
       "name": "[variables('appGwName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2017-04-01",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/publicIPAddresses/', variables('appGwPublicIPAddressName'))]"
-      ],
       "properties": {
         "sku": {
           "name": "Standard_Large",
@@ -190,10 +193,10 @@
             "name": "appGwHttpListener",
             "properties": {
               "FrontendIPConfiguration": {
-                "Id": "[resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations/',variables('appGwName'), 'appGwFrontendIP')]"
+                "Id": "[resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations/', variables('appGwName'), 'appGwFrontendIP')]"
               },
               "FrontendPort": {
-                "Id": "[resourceId('Microsoft.Network/applicationGateways/frontendPorts/',variables('appGwName'), 'appGwFrontendPort')]"
+                "Id": "[resourceId('Microsoft.Network/applicationGateways/frontendPorts/', variables('appGwName'), 'appGwFrontendPort')]"
               },
               "Protocol": "Http"
             }
@@ -205,28 +208,28 @@
             "properties": {
               "RuleType": "Basic",
               "httpListener": {
-                "id": "[resourceId('Microsoft.Network/applicationGateways/httpListeners/',variables('appGwName'), 'appGwHttpListener')]"
+                "id": "[resourceId('Microsoft.Network/applicationGateways/httpListeners/', variables('appGwName'), 'appGwHttpListener')]"
               },
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools/',variables('appGwName'), variables('appGwBePoolName'))]"
+                "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools/', variables('appGwName'), variables('appGwBePoolName'))]"
               },
               "backendHttpSettings": {
-                "id": "[resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection/',variables('appGwName'),'appGwBackendHttpSettings')]"
+                "id": "[resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection/', variables('appGwName'), 'appGwBackendHttpSettings')]"
               }
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('appGwPublicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2017-03-30",
       "name": "[variables('namingInfix')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2017-03-30",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/applicationGateways/', variables('appGwName'))]"
-      ],
       "sku": {
         "name": "[parameters('vmSku')]",
         "tier": "Standard",
@@ -278,7 +281,11 @@
             ]
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/applicationGateways', variables('appGwName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     }
   ]
 }
