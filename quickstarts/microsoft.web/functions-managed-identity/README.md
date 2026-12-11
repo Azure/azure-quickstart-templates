@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: functions-managed-identity
 languages:
+- bicep
 - json
 ---
 # Creates a function app with managed service identity
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/functions-managed-identity/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/functions-managed-identity/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/functions-managed-identity/PublicDeployment.svg)
