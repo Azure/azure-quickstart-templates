@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: function-app-linux-consumption-remote-build
 languages:
+- bicep
 - json
 ---
 # Function App on Linux Consumption Plan with Remote Build
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/function-app-linux-consumption-remote-build/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/function-app-linux-consumption-remote-build/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/function-app-linux-consumption-remote-build/PublicDeployment.svg)

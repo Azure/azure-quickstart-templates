@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "13749493340600159106"
+    }
+  },
   "parameters": {
     "adminUsername": {
       "type": "string",
@@ -57,24 +64,24 @@
       }
     },
     "vmSize": {
-        "type": "string",
-        "defaultValue": "Standard_A1",
-        "metadata": {
-            "description": "Size of VM"
-        }
+      "type": "string",
+      "defaultValue": "Standard_A1",
+      "metadata": {
+        "description": "Size of VM"
+      }
     },
     "storageAccountType": {
       "type": "string",
       "defaultValue": "Standard_LRS",
-      "metadata": {
-        "description": "Geo-replication type of Storage account"
-      },
       "allowedValues": [
         "Standard_LRS",
         "Standard_GRS",
         "Standard_ZRS",
         "Premium_LRS"
-      ]
+      ],
+      "metadata": {
+        "description": "Geo-replication type of Storage account"
+      }
     },
     "location": {
       "type": "string",
@@ -96,7 +103,6 @@
   },
   "resources": [
     {
-      "comments": "Default Network Security Group for template",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2019-08-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -120,13 +126,10 @@
       }
     },
     {
-      "apiVersion": "2017-09-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2017-09-01",
       "name": "[parameters('vnetName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -155,34 +158,33 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
     },
     {
-      "apiVersion": "2017-09-01",
-      "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[concat(variables('publicIPAddressName'), copyIndex())]",
-      "location": "[parameters('location')]",
       "copy": {
-        "name": "pipLoop",
-        "count": 2
+        "name": "publicIPAddress",
+        "count": "[length(range(0, 2))]"
       },
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2017-09-01",
+      "name": "[concat(variables('publicIpAddressName'), range(0, 2)[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "publicIPAllocationMethod": "Dynamic"
       }
     },
     {
-      "apiVersion": "2016-10-01",
-      "type": "Microsoft.Network/networkInterfaces",
-      "name": "[concat('nic', copyIndex())]",
-      "location": "[parameters('location')]",
-      "dependsOn": [
-        "[parameters('vnetName')]",
-        "pipLoop"
-      ],
       "copy": {
-        "name": "nicLoop",
-        "count": 2
+        "name": "nic",
+        "count": "[length(range(0, 2))]"
       },
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2016-10-01",
+      "name": "[format('nic{0}', range(0, 2)[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "ipConfigurations": [
           {
@@ -190,24 +192,25 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "subnet": {
-                "id": "[variables('subnetId')[copyIndex()]]"
+                "id": "[variables('subnetId')[range(0, 2)[copyIndex()]]]"
               },
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('publicIPAddressName'), copyIndex()))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('publicIpAddressName'), range(0, 2)[copyIndex()]))]"
               }
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "publicIPAddress",
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]"
+      ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
-      "name": "[variables('storageAccountName')]",
       "apiVersion": "2017-06-01",
+      "name": "[variables('storageAccountName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', parameters('vnetName'))]"
-      ],
       "sku": {
         "name": "[parameters('storageAccountType')]"
       },
@@ -223,11 +226,14 @@
           ],
           "defaultAction": "Deny"
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]"
+      ]
     },
     {
-      "apiVersion": "2017-03-30",
       "type": "Microsoft.Compute/availabilitySets",
+      "apiVersion": "2017-03-30",
       "name": "as1",
       "location": "[parameters('location')]",
       "sku": {
@@ -239,19 +245,14 @@
       }
     },
     {
-      "apiVersion": "2017-03-30",
-      "type": "Microsoft.Compute/virtualMachines",
-      "name": "[concat(variables('vmName'), copyIndex())]",
-      "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('storageAccountName'))]",
-        "nicLoop",
-        "Microsoft.Compute/availabilitySets/as1"
-      ],
       "copy": {
-        "name": "vmLoop",
-        "count": 2
+        "name": "vm",
+        "count": "[length(range(0, 2))]"
       },
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2017-03-30",
+      "name": "[concat(variables('vmName'), range(0, 2)[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "availabilitySet": {
           "id": "[resourceId('Microsoft.Compute/availabilitySets', 'as1')]"
@@ -260,8 +261,8 @@
           "vmSize": "[parameters('vmSize')]"
         },
         "osProfile": {
-          "computername": "[concat(variables('vmName'), copyIndex())]",
-          "adminUsername": "[parameters('adminUserName')]",
+          "computername": "[concat(variables('vmName'), range(0, 2)[copyIndex()])]",
+          "adminUsername": "[parameters('adminUsername')]",
           "adminPassword": "[parameters('adminPassword')]"
         },
         "storageProfile": {
@@ -281,11 +282,16 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat('nic',copyIndex()))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('nic{0}', range(0, 2)[copyIndex()]))]"
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/availabilitySets', 'as1')]",
+        "nic",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
     }
   ]
 }

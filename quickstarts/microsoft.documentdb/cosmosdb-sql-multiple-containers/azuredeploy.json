@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "12016989723269067744"
+    }
+  },
   "parameters": {
     "location": {
       "type": "string",
@@ -32,9 +39,9 @@
   },
   "resources": [
     {
-      "name": "[parameters('accountName')]",
       "type": "Microsoft.DocumentDB/databaseAccounts",
       "apiVersion": "2019-12-12",
+      "name": "[parameters('accountName')]",
       "location": "[parameters('location')]",
       "kind": "GlobalDocumentDB",
       "properties": {
@@ -55,11 +62,8 @@
     },
     {
       "type": "Microsoft.DocumentDB/databaseAccounts/apis/databases",
-      "name": "[concat( parameters('accountName'), '/sql/', parameters('databaseName'))]",
       "apiVersion": "2016-03-31",
-      "dependsOn": [
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts/', parameters('accountName'))]"
-      ],
+      "name": "[format('{0}/sql/{1}', parameters('accountName'), parameters('databaseName'))]",
       "properties": {
         "resource": {
           "id": "[parameters('databaseName')]"
@@ -67,31 +71,36 @@
         "options": {
           "throughput": 400
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('accountName'))]"
+      ]
     },
     {
-      "type": "Microsoft.DocumentDb/databaseAccounts/apis/databases/containers",
-      "name": "[concat(parameters('accountName'), '/sql/', parameters('databaseName'), '/', parameters('containers')[copyIndex()].name)]",
       "copy": {
-        "name": "ContainerCopy",
+        "name": "accountName_sql_databaseName_containers_name",
         "count": "[length(parameters('containers'))]"
       },
+      "type": "Microsoft.DocumentDB/databaseAccounts/apis/databases/containers",
       "apiVersion": "2016-03-31",
-      "dependsOn": [
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts/apis/databases', parameters('accountName'), 'sql', parameters('databaseName'))]"
-      ],
+      "name": "[format('{0}/sql/{1}/{2}', parameters('accountName'), parameters('databaseName'), parameters('containers')[copyIndex()].name)]",
       "properties": {
         "resource": {
           "id": "[parameters('containers')[copyIndex()].name]",
           "partitionKey": {
-            "paths": ["[parameters('containers')[copyIndex()].partitionKey]"],
+            "paths": [
+              "[parameters('containers')[copyIndex()].partitionKey]"
+            ],
             "kind": "hash"
           },
           "indexingPolicy": {
             "indexingMode": "consistent"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts/apis/databases', split(format('{0}/sql/{1}', parameters('accountName'), parameters('databaseName')), '/')[0], split(format('{0}/sql/{1}', parameters('accountName'), parameters('databaseName')), '/')[1], split(format('{0}/sql/{1}', parameters('accountName'), parameters('databaseName')), '/')[2])]"
+      ]
     }
   ]
 }

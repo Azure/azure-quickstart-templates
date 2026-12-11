@@ -1,34 +1,41 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "3407301096822732623"
+    }
+  },
   "parameters": {
     "location": {
       "type": "string",
+      "defaultValue": "[resourceGroup().location]",
       "metadata": {
         "description": "The region where resources are deployed"
-      },
-      "defaultValue": "[resourceGroup().location]"
+      }
     },
     "logicAppName": {
       "type": "string",
+      "defaultValue": "[concat('logicapp-', uniqueString(resourceGroup().id))]",
       "metadata": {
         "description": "Name of Logic App"
-      },
-      "defaultValue": "[concat('logicapp-', uniqueString(resourceGroup().id))]"
+      }
     },
     "eventGridTopicName": {
       "type": "string",
+      "defaultValue": "[concat('eventgridtopic-', uniqueString(resourceGroup().id))]",
       "metadata": {
         "description": "Name of Event Grid Topic"
-      },
-      "defaultValue": "[concat('eventgridtopic-', uniqueString(resourceGroup().id))]"
+      }
     },
     "eventGridSubscriptionName": {
       "type": "string",
+      "defaultValue": "[concat('eventgridsubscription-', uniqueString(resourceGroup().id))]",
       "metadata": {
         "description": "Name of Event Grid Subscription"
-      },
-      "defaultValue": "[concat('eventgridsubscription-', uniqueString(resourceGroup().id))]"
+      }
     }
   },
   "variables": {
@@ -55,9 +62,8 @@
   },
   "resources": [
     {
-      "comments": "### RESOURCE - LOGIC APP - EVENT HANDLER ###",
-      "apiVersion": "2019-05-01",
       "type": "Microsoft.Logic/workflows",
+      "apiVersion": "2019-05-01",
       "name": "[variables('logicApp').name]",
       "location": "[variables('logicApp').location]",
       "tags": "[variables('tags')]",
@@ -81,9 +87,8 @@
       }
     },
     {
-      "comments": "### RESOURCE - CUSTOM EVENT GRID TOPIC ###",
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.EventGrid/topics",
+      "apiVersion": "2020-06-01",
       "name": "[variables('eventGridTopic').name]",
       "location": "[variables('eventGridTopic').location]",
       "tags": "[variables('tags')]",
@@ -92,17 +97,12 @@
       }
     },
     {
-      "comments": "### RESOURCE - EVENT GRID SUBSCRIPTION ###",
-      "scope": "[format('Microsoft.EventGrid/topics/{0}', variables('eventGridTopic').name)]",
       "type": "Microsoft.EventGrid/eventSubscriptions",
       "apiVersion": "2019-06-01",
+      "scope": "[resourceId('Microsoft.EventGrid/topics', variables('eventGridTopic').name)]",
       "name": "[variables('eventGridSubscription').name]",
       "location": "[variables('eventGridSubscription').location]",
       "tags": "[variables('tags')]",
-      "dependsOn": [
-        "[variables('logicApp').name]",
-        "[variables('eventGridTopic').name]"
-      ],
       "properties": {
         "eventDeliverySchema": "CloudEventV01Schema",
         "destination": {
@@ -114,7 +114,11 @@
         "filter": {
           "isSubjectCaseSensitive": false
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.EventGrid/topics', variables('eventGridTopic').name)]",
+        "[resourceId('Microsoft.Logic/workflows', variables('logicApp').name)]"
+      ]
     }
   ],
   "outputs": {

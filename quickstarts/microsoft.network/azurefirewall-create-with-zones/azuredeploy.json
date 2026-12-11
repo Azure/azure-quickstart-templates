@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "874912737031941249"
+    }
+  },
   "parameters": {
     "virtualNetworkName": {
       "type": "string",
@@ -53,37 +60,41 @@
     },
     "availabilityZones": {
       "type": "array",
-      "defaultValue": ["1", "2", "3"],
+      "defaultValue": [
+        "1",
+        "2",
+        "3"
+      ],
       "metadata": {
         "description": "Zone numbers e.g. 1,2,3."
       }
     }
   },
   "variables": {
-    "azureFirewallSubnetName": "AzureFirewallSubnet",
-    "azureFirewallSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets',parameters('virtualNetworkName'), variables('azureFirewallSubnetName'))]",
-    "azureFirewallSubnetJSON": "[json(format('{{\"id\": \"{0}\"}}', variables('azureFirewallSubnetId')))]",
     "copy": [
       {
         "name": "azureFirewallIpConfigurations",
-        "count": "[parameters('numberOfPublicIPAddresses')]",
+        "count": "[length(range(0, parameters('numberOfPublicIPAddresses')))]",
         "input": {
-          "name": "[concat('IpConf', copyIndex('azureFirewallIpConfigurations'))]",
+          "name": "[format('IpConf{0}', range(0, parameters('numberOfPublicIPAddresses'))[copyIndex('azureFirewallIpConfigurations')])]",
           "properties": {
-            "subnet": "[if(equals(copyIndex('azureFirewallIpConfigurations'), 0), variables('azureFirewallSubnetJSON'), json('null'))]",
+            "subnet": "[if(equals(range(0, parameters('numberOfPublicIPAddresses'))[copyIndex('azureFirewallIpConfigurations')], 0), variables('azureFirewallSubnetJSON'), json('null'))]",
             "publicIPAddress": {
-              "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('publicIPNamePrefix'), add(copyIndex('azureFirewallIpConfigurations'), 1)))]"
+              "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('publicIPNamePrefix'), add(range(0, parameters('numberOfPublicIPAddresses'))[copyIndex('azureFirewallIpConfigurations')], 1)))]"
             }
           }
         }
       }
-    ]
+    ],
+    "azureFirewallSubnetName": "AzureFirewallSubnet",
+    "azureFirewallSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), variables('azureFirewallSubnetName'))]",
+    "azureFirewallSubnetJSON": "[json(format('{{\"id\": \"{0}\"}}', variables('azureFirewallSubnetId')))]"
   },
   "resources": [
     {
-      "name": "[parameters('virtualNetworkName')]",
-      "apiVersion": "2020-05-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2020-05-01",
+      "name": "[parameters('virtualNetworkName')]",
       "location": "[parameters('location')]",
       "tags": {
         "displayName": "[parameters('virtualNetworkName')]"
@@ -105,9 +116,13 @@
       }
     },
     {
-      "name": "[concat(parameters('publicIPNamePrefix'), add(copyIndex(), 1))]",
+      "copy": {
+        "name": "publicIPNamePrefix_1",
+        "count": "[length(range(0, parameters('numberOfPublicIPAddresses')))]"
+      },
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2020-05-01",
+      "name": "[concat(parameters('publicIPNamePrefix'), add(range(0, parameters('numberOfPublicIPAddresses'))[copyIndex()], 1))]",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard"
@@ -115,22 +130,14 @@
       "properties": {
         "publicIPAllocationMethod": "Static",
         "publicIPAddressVersion": "IPv4"
-      },
-      "copy": {
-        "name": "publicIpCopy",
-        "count": "[parameters('numberOfPublicIPAddresses')]"
       }
     },
     {
-      "apiVersion": "2020-05-01",
       "type": "Microsoft.Network/azureFirewalls",
+      "apiVersion": "2020-05-01",
       "name": "[parameters('firewallName')]",
       "location": "[parameters('location')]",
       "zones": "[if(equals(length(parameters('availabilityZones')), 0), json('null'), parameters('availabilityZones'))]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', parameters('virtualNetworkName'))]",
-        "publicIpCopy"
-      ],
       "properties": {
         "ipConfigurations": "[variables('azureFirewallIpConfigurations')]",
         "applicationRuleCollections": [
@@ -138,7 +145,9 @@
             "name": "appRc1",
             "properties": {
               "priority": 101,
-              "action": { "type": "Allow" },
+              "action": {
+                "type": "Allow"
+              },
               "rules": [
                 {
                   "name": "appRule1",
@@ -148,8 +157,12 @@
                       "protocolType": "http"
                     }
                   ],
-                  "targetFqdns": [ "www.microsoft.com" ],
-                  "sourceAddresses": [ "10.0.0.0/24" ]
+                  "targetFqdns": [
+                    "www.microsoft.com"
+                  ],
+                  "sourceAddresses": [
+                    "10.0.0.0/24"
+                  ]
                 }
               ]
             }
@@ -160,20 +173,34 @@
             "name": "netRc1",
             "properties": {
               "priority": 200,
-              "action": { "type": "Allow" },
+              "action": {
+                "type": "Allow"
+              },
               "rules": [
                 {
                   "name": "netRule1",
-                  "protocols": [ "TCP" ],
-                  "sourceAddresses": [ "10.0.0.0/24" ],
-                  "destinationAddresses": [ "*" ],
-                  "destinationPorts": [ "8000-8999" ]
+                  "protocols": [
+                    "TCP"
+                  ],
+                  "sourceAddresses": [
+                    "10.0.0.0/24"
+                  ],
+                  "destinationAddresses": [
+                    "*"
+                  ],
+                  "destinationPorts": [
+                    "8000-8999"
+                  ]
                 }
               ]
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "publicIPNamePrefix_1",
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+      ]
     }
   ]
 }
