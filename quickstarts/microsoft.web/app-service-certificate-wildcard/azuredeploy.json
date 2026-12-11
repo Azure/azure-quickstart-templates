@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "13793800740941481163"
+    }
+  },
   "parameters": {
     "certificateOrderName": {
       "type": "string",
@@ -10,11 +17,11 @@
     },
     "productType": {
       "type": "string",
+      "defaultValue": "StandardDomainValidatedWildCardSsl",
       "allowedValues": [
         "StandardDomainValidatedSsl",
         "StandardDomainValidatedWildCardSsl"
       ],
-      "defaultValue": "StandardDomainValidatedWildCardSsl",
       "metadata": {
         "description": "App Service Certificate type"
       }
@@ -52,14 +59,14 @@
     }
   },
   "variables": {
-    "distinguishedName": "[concat('CN=*.', parameters('rootHostname'))]",
-    "wwwHostname": "[concat('www.', parameters('rootHostname'))]"
+    "distinguishedName": "[format('CN=*.{0}', parameters('rootHostname'))]",
+    "wwwHostname": "[format('www.{0}', parameters('rootHostname'))]"
   },
   "resources": [
     {
       "type": "Microsoft.CertificateRegistration/certificateOrders",
-      "name": "[parameters('certificateOrderName')]",
       "apiVersion": "2015-08-01",
+      "name": "[parameters('certificateOrderName')]",
       "location": "global",
       "properties": {
         "DistinguishedName": "[variables('distinguishedName')]",
@@ -69,51 +76,48 @@
     },
     {
       "type": "Microsoft.DomainRegistration/domains/domainOwnershipIdentifiers",
-      "name": "[concat(parameters('rootHostname'), concat('/', parameters('certificateOrderName')))]",
       "apiVersion": "2015-04-01",
+      "name": "[format('{0}/{1}', parameters('rootHostname'), parameters('certificateOrderName'))]",
       "location": "global",
-      "dependsOn": [
-        "[resourceId('Microsoft.CertificateRegistration/certificateOrders', parameters('certificateOrderName'))]"
-      ],
       "properties": {
         "ownershipId": "[reference(resourceId('Microsoft.CertificateRegistration/certificateOrders', parameters('certificateOrderName'))).DomainVerificationToken]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.CertificateRegistration/certificateOrders', parameters('certificateOrderName'))]"
+      ]
     },
     {
       "type": "Microsoft.CertificateRegistration/certificateOrders/certificates",
-      "name": "[concat(parameters('certificateOrderName'), concat('/', parameters('certificateOrderName')))]",
       "apiVersion": "2015-08-01",
+      "name": "[format('{0}/{1}', parameters('certificateOrderName'), format('{0}', parameters('certificateOrderName')))]",
       "location": "global",
-      "dependsOn": [
-        "[resourceId('Microsoft.CertificateRegistration/certificateOrders', parameters('certificateOrderName'))]",
-        "[resourceId('Microsoft.DomainRegistration/domains/domainOwnershipIdentifiers', parameters('rootHostname'), parameters('certificateOrderName'))]"
-      ],
       "properties": {
         "keyVaultId": "[parameters('existingKeyVaultId')]",
         "keyVaultSecretName": "[parameters('certificateOrderName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.CertificateRegistration/certificateOrders', parameters('certificateOrderName'))]",
+        "[resourceId('Microsoft.DomainRegistration/domains/domainOwnershipIdentifiers', split(format('{0}/{1}', parameters('rootHostname'), parameters('certificateOrderName')), '/')[0], split(format('{0}/{1}', parameters('rootHostname'), parameters('certificateOrderName')), '/')[1])]"
+      ]
     },
     {
       "type": "Microsoft.Web/certificates",
-      "name": "[parameters('certificateOrderName')]",
       "apiVersion": "2015-08-01",
+      "name": "[parameters('certificateOrderName')]",
       "location": "[parameters('existingAppLocation')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.CertificateRegistration/certificateOrders/certificates', parameters('certificateOrderName'), parameters('certificateOrderName'))]"
-      ],
       "properties": {
         "keyVaultId": "[parameters('existingKeyVaultId')]",
         "keyVaultSecretName": "[parameters('certificateOrderName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.CertificateRegistration/certificateOrders/certificates', parameters('certificateOrderName'), format('{0}', parameters('certificateOrderName')))]"
+      ]
     },
     {
       "type": "Microsoft.Web/sites",
-      "name": "[parameters('existingAppName')]",
       "apiVersion": "2015-08-01",
+      "name": "[parameters('existingAppName')]",
       "location": "[parameters('existingAppLocation')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/certificates', parameters('certificateOrderName'))]"
-      ],
       "properties": {
         "name": "[parameters('existingAppName')]",
         "hostNameSslStates": [
@@ -130,7 +134,10 @@
             "toUpdate": true
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/certificates', parameters('certificateOrderName'))]"
+      ]
     }
   ]
 }

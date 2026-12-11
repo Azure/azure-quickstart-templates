@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "3608026246417834523"
+    }
+  },
   "parameters": {
     "location": {
       "type": "string",
@@ -71,22 +78,22 @@
     },
     "clusterProtectionLevel": {
       "type": "string",
+      "defaultValue": "EncryptAndSign",
       "allowedValues": [
         "None",
         "Sign",
         "EncryptAndSign"
       ],
-      "defaultValue": "EncryptAndSign",
       "metadata": {
         "description": "Protection level.Three values are allowed - EncryptAndSign, Sign, None. It is best to keep the default of EncryptAndSign, unless you have a need not to"
       }
     },
     "certificateStoreValue": {
       "type": "string",
+      "defaultValue": "My",
       "allowedValues": [
         "My"
       ],
-      "defaultValue": "My",
       "metadata": {
         "description": "The store name where the cert will be deployed in the virtual machine"
       }
@@ -111,22 +118,22 @@
     },
     "diskType": {
       "type": "string",
+      "defaultValue": "StandardSSD_LRS",
       "allowedValues": [
         "Standard_LRS",
         "StandardSSD_LRS"
       ],
-      "defaultValue": "StandardSSD_LRS",
       "metadata": {
         "description": "Replication option for the VM image disks"
       }
     },
     "supportLogStorageAccountType": {
       "type": "string",
+      "defaultValue": "Standard_LRS",
       "allowedValues": [
         "Standard_LRS",
         "Standard_GRS"
       ],
-      "defaultValue": "Standard_LRS",
       "metadata": {
         "description": "Replication option for the support log storage account"
       }
@@ -154,6 +161,28 @@
     }
   },
   "variables": {
+    "copy": [
+      {
+        "name": "clusterNodeTypes",
+        "count": "[length(variables('nodeSettings'))]",
+        "input": {
+          "name": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].vmNodeTypeName]",
+          "applicationPorts": {
+            "endPort": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].applicationEndPort]",
+            "startPort": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].applicationStartPort]"
+          },
+          "clientConnectionEndpointPort": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].fabricTcpGatewayPort]",
+          "durabilityLevel": "Bronze",
+          "ephemeralPorts": {
+            "endPort": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].ephemeralEndPort]",
+            "startPort": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].ephemeralStartPort]"
+          },
+          "httpGatewayEndpointPort": "[variables('nodeSettings')[copyIndex('clusterNodeTypes')].fabricHttpGatewayPort]",
+          "isPrimary": true,
+          "vmInstanceCount": "[variables('nodeSettings')[0].instanceCount]"
+        }
+      }
+    ],
     "dnsName": "[toLower(parameters('clusterName'))]",
     "vmName": "vm",
     "virtualNetworkName": "VNet",
@@ -161,7 +190,6 @@
     "nicName": "NIC",
     "lbIPName": "PublicIP-LB-FE",
     "overProvision": "false",
-
     "nodeSettings": [
       {
         "applicationStartPort": "20000",
@@ -170,7 +198,7 @@
         "ephemeralEndPort": "65534",
         "fabricTcpGatewayPort": "19000",
         "fabricHttpGatewayPort": "19080",
-        "vmNodeTypeName": "[toLower(concat('SF', variables('vmName')))]",
+        "vmNodeTypeName": "[toLower(format('SF{0}', variables('vmName')))]",
         "vmNodeTypeSize": "Standard_D2_v3",
         "instanceCount": "[parameters('nt0InstanceCount')]"
       },
@@ -181,7 +209,7 @@
         "ephemeralEndPort": "65534",
         "fabricTcpGatewayPort": "19000",
         "fabricHttpGatewayPort": "19080",
-        "vmNodeTypeName": "[toLower(concat('NT1', variables('vmName')))]",
+        "vmNodeTypeName": "[toLower(format('NT1{0}', variables('vmName')))]",
         "vmNodeTypeSize": "Standard_D2_v3",
         "instanceCount": "[parameters('nt1InstanceCount')]"
       },
@@ -192,7 +220,7 @@
         "ephemeralEndPort": "65534",
         "fabricTcpGatewayPort": "19000",
         "fabricHttpGatewayPort": "19080",
-        "vmNodeTypeName": "[toLower(concat('NT2', variables('vmName')))]",
+        "vmNodeTypeName": "[toLower(format('NT2{0}', variables('vmName')))]",
         "vmNodeTypeSize": "Standard_D2_v3",
         "instanceCount": "[parameters('nt2InstanceCount')]"
       }
@@ -210,15 +238,14 @@
         "subnetName": "Subnet-2",
         "subnetPrefix": "10.0.2.0/24"
       }
-
     ],
-    "supportLogStorageAccountName": "[toLower( concat( uniqueString(resourceGroup().id),'2'))]",
-    "lbIPNameUrl": "[concat(variables('lbIPName'),'-','0')]"
+    "supportLogStorageAccountName": "[toLower(format('{0}2', uniqueString(resourceGroup().id)))]",
+    "lbIPNameUrl": "[format('{0}-0', variables('lbIPName'))]"
   },
   "resources": [
     {
-      "apiVersion": "2023-05-01",
       "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
       "name": "[variables('supportLogStorageAccountName')]",
       "location": "[parameters('location')]",
       "properties": {},
@@ -232,21 +259,11 @@
       }
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
       "name": "[variables('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups/', concat('nsg-', variables('subnetSettings')[0].subnetName))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups/', concat('nsg-', variables('subnetSettings')[1].subnetName))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups/', concat('nsg-', variables('subnetSettings')[2].subnetName))]"
-      ],
       "properties": {
-        "addressSpace": {
-          "addressPrefixes": [
-            "[variables('addressPrefix')]"
-          ]
-        },
         "copy": [
           {
             "name": "subnets",
@@ -256,22 +273,32 @@
               "properties": {
                 "addressPrefix": "[variables('subnetSettings')[copyIndex('subnets')].subnetPrefix]",
                 "networkSecurityGroup": {
-                  "id": "[resourceId('Microsoft.Network/networkSecurityGroups', concat('nsg-', variables('subnetSettings')[copyIndex('subnets')].subnetName))]"
+                  "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-{0}', variables('subnetSettings')[copyIndex('subnets')].subnetName))]"
                 }
               }
             }
           }
-        ]
+        ],
+        "addressSpace": {
+          "addressPrefixes": [
+            "[variables('addressPrefix')]"
+          ]
+        }
       },
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-{0}', variables('subnetSettings')[0].subnetName))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-{0}', variables('subnetSettings')[1].subnetName))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-{0}', variables('subnetSettings')[2].subnetName))]"
+      ]
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[concat(variables('lbIPName'),'-','0')]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-0', variables('lbIPName'))]",
       "location": "[parameters('location')]",
       "properties": {
         "dnsSettings": {
@@ -285,20 +312,17 @@
       }
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/loadBalancers",
-      "name": "[concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName)]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName)]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/',concat(variables('lbIPName'),'-','0'))]"
-      ],
       "properties": {
         "frontendIPConfigurations": [
           {
             "name": "LoadBalancerIPConfig",
             "properties": {
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',concat(variables('lbIPName'),'-','0'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-0', variables('lbIPName')))]"
               }
             }
           }
@@ -314,17 +338,17 @@
             "name": "LBRule",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', concat('LB','-', parameters('clusterName'), '-', variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[variables('nodeSettings')[0].fabricTcpGatewayPort]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[variables('nodeSettings')[0].fabricTcpGatewayPort]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[0].vmNodeTypeName), 'FabricGatewayProbe')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'FabricGatewayProbe')]"
               },
               "protocol": "Tcp"
             }
@@ -333,17 +357,17 @@
             "name": "LBHttpRule",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', concat('LB','-', parameters('clusterName'), '-', variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[variables('nodeSettings')[0].fabricHttpGatewayPort]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[variables('nodeSettings')[0].fabricHttpGatewayPort]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', concat('LB','-', parameters('clusterName'), '-', variables('nodeSettings')[0].vmNodeTypeName), 'FabricHttpGatewayProbe')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'FabricHttpGatewayProbe')]"
               },
               "protocol": "Tcp"
             }
@@ -352,17 +376,17 @@
             "name": "AppPortLBRule1",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', concat('LB','-', parameters('clusterName'), '-', variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[parameters('loadBalancedAppPort1')]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[parameters('loadBalancedAppPort1')]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[0].vmNodeTypeName), 'AppPortProbe1')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'AppPortProbe1')]"
               },
               "protocol": "Tcp"
             }
@@ -371,17 +395,17 @@
             "name": "AppPortLBRule2",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', concat('LB','-', parameters('clusterName'), '-', variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[parameters('loadBalancedAppPort2')]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[parameters('loadBalancedAppPort2')]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName), 'AppPortProbe1')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'AppPortProbe1')]"
               },
               "protocol": "Tcp"
             }
@@ -431,7 +455,7 @@
             "properties": {
               "backendPort": 3389,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPortRangeEnd": 4500,
               "frontendPortRangeStart": 3389,
@@ -443,12 +467,15 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-0', variables('lbIPName')))]"
+      ]
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/networkSecurityGroups",
-      "name": "[concat('nsg-', variables('subnetSettings')[0].subnetName)]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('nsg-{0}', variables('subnetSettings')[0].subnetName)]",
       "location": "[parameters('location')]",
       "properties": {
         "securityRules": [
@@ -485,7 +512,7 @@
             "properties": {
               "access": "Allow",
               "destinationAddressPrefix": "*",
-              "destinationPortRange": "[concat(variables('nodeSettings')[0].ephemeralStartPort, '-', variables('nodeSettings')[0].ephemeralEndPort)]",
+              "destinationPortRange": "[format('{0}-{1}', variables('nodeSettings')[0].ephemeralStartPort, variables('nodeSettings')[0].ephemeralEndPort)]",
               "direction": "Inbound",
               "priority": 3930,
               "protocol": "*",
@@ -527,7 +554,7 @@
             "properties": {
               "access": "Allow",
               "destinationAddressPrefix": "*",
-              "destinationPortRange": "[concat(variables('nodeSettings')[0].applicationStartPort, '-', variables('nodeSettings')[0].applicationEndPort)]",
+              "destinationPortRange": "[format('{0}-{1}', variables('nodeSettings')[0].applicationStartPort, variables('nodeSettings')[0].applicationEndPort)]",
               "direction": "Inbound",
               "priority": 3940,
               "protocol": "*",
@@ -600,15 +627,10 @@
       }
     },
     {
-      "apiVersion": "2024-03-01",
       "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2024-03-01",
       "name": "[variables('nodeSettings')[0].vmNodeTypeName]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/loadBalancers/', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[0].vmNodeTypeName))]",
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName'))]"
-      ],
       "properties": {
         "overprovision": "[variables('overProvision')]",
         "upgradePolicy": {
@@ -618,13 +640,13 @@
           "extensionProfile": {
             "extensions": [
               {
-                "name": "[concat('ServiceFabricNodeVmExt','_vmNodeType0Name')]",
+                "name": "ServiceFabricNodeVmExt_vmNodeType0Name",
                 "properties": {
                   "type": "ServiceFabricNode",
                   "autoUpgradeMinorVersion": true,
                   "protectedSettings": {
-                    "StorageAccountKey1": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')),'2021-04-01').keys[0].value]",
-                    "StorageAccountKey2": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')),'2021-04-01').keys[1].value]"
+                    "StorageAccountKey1": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').keys[0].value]",
+                    "StorageAccountKey2": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').keys[1].value]"
                   },
                   "publisher": "Microsoft.Azure.ServiceFabric",
                   "settings": {
@@ -647,20 +669,20 @@
           "networkProfile": {
             "networkInterfaceConfigurations": [
               {
-                "name": "[concat(variables('nicName'), '-0')]",
+                "name": "[format('{0}-0', variables('nicName'))]",
                 "properties": {
                   "ipConfigurations": [
                     {
-                      "name": "[concat(variables('nicName'),'-',0)]",
+                      "name": "[format('{0}-0', variables('nicName'))]",
                       "properties": {
                         "loadBalancerBackendAddressPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', concat('LB','-', parameters('clusterName'), '-', variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
                           }
                         ],
                         "loadBalancerInboundNatPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools', concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressNatPool')]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName), 'LoadBalancerBEAddressNatPool')]"
                           }
                         ],
                         "subnet": {
@@ -717,16 +739,21 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[0].vmNodeTypeName))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[concat(variables('lbIPName'),'-','1')]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-1', variables('lbIPName'))]",
       "location": "[parameters('location')]",
       "properties": {
         "dnsSettings": {
-          "domainNameLabel": "[concat(variables('dnsName'),'-','web')]"
+          "domainNameLabel": "[format('{0}-web', variables('dnsName'))]"
         },
         "publicIPAllocationMethod": "Dynamic"
       },
@@ -736,20 +763,17 @@
       }
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/loadBalancers",
-      "name": "[concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[1].vmNodeTypeName)]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName)]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/',concat(variables('lbIPName'),'-','1'))]"
-      ],
       "properties": {
         "frontendIPConfigurations": [
           {
             "name": "LoadBalancerIPConfig",
             "properties": {
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',concat(variables('lbIPName'),'-','1'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-1', variables('lbIPName')))]"
               }
             }
           }
@@ -765,17 +789,17 @@
             "name": "LBRule",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[variables('nodeSettings')[1].fabricTcpGatewayPort]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[variables('nodeSettings')[1].fabricTcpGatewayPort]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'FabricGatewayProbe')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'FabricGatewayProbe')]"
               },
               "protocol": "Tcp"
             }
@@ -784,17 +808,17 @@
             "name": "LBHttpRule",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[variables('nodeSettings')[1].fabricHttpGatewayPort]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[variables('nodeSettings')[1].fabricHttpGatewayPort]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'FabricHttpGatewayProbe')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'FabricHttpGatewayProbe')]"
               },
               "protocol": "Tcp"
             }
@@ -803,17 +827,17 @@
             "name": "AppPortLBRule1",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[parameters('loadBalancedAppPort1')]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[parameters('loadBalancedAppPort1')]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'AppPortProbe1')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'AppPortProbe1')]"
               },
               "protocol": "Tcp"
             }
@@ -822,17 +846,17 @@
             "name": "AppPortLBRule2",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[parameters('loadBalancedAppPort2')]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[parameters('loadBalancedAppPort2')]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[1].vmNodeTypeName), 'AppPortProbe2')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'AppPortProbe2')]"
               },
               "protocol": "Tcp"
             }
@@ -882,7 +906,7 @@
             "properties": {
               "backendPort": 3389,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPortRangeEnd": 4500,
               "frontendPortRangeStart": 3389,
@@ -894,12 +918,15 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-1', variables('lbIPName')))]"
+      ]
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/networkSecurityGroups",
-      "name": "[concat('nsg-', variables('subnetSettings')[1].subnetName)]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('nsg-{0}', variables('subnetSettings')[1].subnetName)]",
       "location": "[parameters('location')]",
       "properties": {
         "securityRules": [
@@ -936,7 +963,7 @@
             "properties": {
               "access": "Allow",
               "destinationAddressPrefix": "*",
-              "destinationPortRange": "[concat(variables('nodeSettings')[1].ephemeralStartPort, '-', variables('nodeSettings')[1].ephemeralEndPort)]",
+              "destinationPortRange": "[format('{0}-{1}', variables('nodeSettings')[1].ephemeralStartPort, variables('nodeSettings')[1].ephemeralEndPort)]",
               "direction": "Inbound",
               "priority": 3930,
               "protocol": "*",
@@ -978,7 +1005,7 @@
             "properties": {
               "access": "Allow",
               "destinationAddressPrefix": "*",
-              "destinationPortRange": "[concat(variables('nodeSettings')[1].applicationStartPort, '-', variables('nodeSettings')[1].applicationEndPort)]",
+              "destinationPortRange": "[format('{0}-{1}', variables('nodeSettings')[1].applicationStartPort, variables('nodeSettings')[1].applicationEndPort)]",
               "direction": "Inbound",
               "priority": 3940,
               "protocol": "*",
@@ -1051,15 +1078,10 @@
       }
     },
     {
-      "apiVersion": "2024-03-01",
       "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2024-03-01",
       "name": "[variables('nodeSettings')[1].vmNodeTypeName]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/loadBalancers/', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[1].vmNodeTypeName))]",
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName'))]"
-      ],
       "properties": {
         "overprovision": "[variables('overProvision')]",
         "upgradePolicy": {
@@ -1069,13 +1091,13 @@
           "extensionProfile": {
             "extensions": [
               {
-                "name": "[concat('ServiceFabricNodeVmExt','_vmNodeType1Name')]",
+                "name": "ServiceFabricNodeVmExt_vmNodeType1Name",
                 "properties": {
                   "type": "ServiceFabricNode",
                   "autoUpgradeMinorVersion": true,
                   "protectedSettings": {
-                    "StorageAccountKey1": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')),'2021-04-01').keys[0].value]",
-                    "StorageAccountKey2": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')),'2021-04-01').keys[1].value]"
+                    "StorageAccountKey1": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').keys[0].value]",
+                    "StorageAccountKey2": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').keys[1].value]"
                   },
                   "publisher": "Microsoft.Azure.ServiceFabric",
                   "settings": {
@@ -1098,20 +1120,20 @@
           "networkProfile": {
             "networkInterfaceConfigurations": [
               {
-                "name": "[concat(variables('nicName'), '-1')]",
+                "name": "[format('{0}-1', variables('nicName'))]",
                 "properties": {
                   "ipConfigurations": [
                     {
-                      "name": "[concat(variables('nicName'),'-',1)]",
+                      "name": "[format('{0}-1', variables('nicName'))]",
                       "properties": {
                         "loadBalancerBackendAddressPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
                           }
                         ],
                         "loadBalancerInboundNatPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressNatPool')]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName), 'LoadBalancerBEAddressNatPool')]"
                           }
                         ],
                         "subnet": {
@@ -1168,16 +1190,21 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[1].vmNodeTypeName))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[concat(variables('lbIPName'),'-','2')]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-2', variables('lbIPName'))]",
       "location": "[parameters('location')]",
       "properties": {
         "dnsSettings": {
-          "domainNameLabel": "[concat(variables('dnsName'),'-','backend')]"
+          "domainNameLabel": "[format('{0}-backend', variables('dnsName'))]"
         },
         "publicIPAllocationMethod": "Dynamic"
       },
@@ -1187,20 +1214,17 @@
       }
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/loadBalancers",
-      "name": "[concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[2].vmNodeTypeName)]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName)]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/',concat(variables('lbIPName'),'-','2'))]"
-      ],
       "properties": {
         "frontendIPConfigurations": [
           {
             "name": "LoadBalancerIPConfig",
             "properties": {
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',concat(variables('lbIPName'),'-','2'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-2', variables('lbIPName')))]"
               }
             }
           }
@@ -1216,17 +1240,17 @@
             "name": "LBRule",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[variables('nodeSettings')[2].fabricTcpGatewayPort]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[variables('nodeSettings')[2].fabricTcpGatewayPort]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[2].vmNodeTypeName), 'FabricGatewayProbe')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'FabricGatewayProbe')]"
               },
               "protocol": "Tcp"
             }
@@ -1235,17 +1259,17 @@
             "name": "LBHttpRule",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[variables('nodeSettings')[2].fabricHttpGatewayPort]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[variables('nodeSettings')[2].fabricHttpGatewayPort]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[2].vmNodeTypeName), 'FabricHttpGatewayProbe')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'FabricHttpGatewayProbe')]"
               },
               "protocol": "Tcp"
             }
@@ -1254,17 +1278,17 @@
             "name": "AppPortLBRule1",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[parameters('loadBalancedAppPort1')]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[parameters('loadBalancedAppPort1')]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName),'AppPortProbe1')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'AppPortProbe1')]"
               },
               "protocol": "Tcp"
             }
@@ -1273,17 +1297,17 @@
             "name": "AppPortLBRule2",
             "properties": {
               "backendAddressPool": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
               },
               "backendPort": "[parameters('loadBalancedAppPort2')]",
               "enableFloatingIP": false,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPort": "[parameters('loadBalancedAppPort2')]",
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/probes',concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[2].vmNodeTypeName),'AppPortProbe2')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'AppPortProbe2')]"
               },
               "protocol": "Tcp"
             }
@@ -1333,7 +1357,7 @@
             "properties": {
               "backendPort": 3389,
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerIPConfig')]"
               },
               "frontendPortRangeEnd": 4500,
               "frontendPortRangeStart": 3389,
@@ -1345,12 +1369,15 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}-2', variables('lbIPName')))]"
+      ]
     },
     {
-      "apiVersion": "2024-05-01",
       "type": "Microsoft.Network/networkSecurityGroups",
-      "name": "[concat('nsg-', variables('subnetSettings')[2].subnetName)]",
+      "apiVersion": "2024-05-01",
+      "name": "[format('nsg-{0}', variables('subnetSettings')[2].subnetName)]",
       "location": "[parameters('location')]",
       "properties": {
         "securityRules": [
@@ -1387,7 +1414,7 @@
             "properties": {
               "access": "Allow",
               "destinationAddressPrefix": "*",
-              "destinationPortRange": "[concat(variables('nodeSettings')[2].ephemeralStartPort, '-', variables('nodeSettings')[2].ephemeralEndPort)]",
+              "destinationPortRange": "[format('{0}-{1}', variables('nodeSettings')[2].ephemeralStartPort, variables('nodeSettings')[2].ephemeralEndPort)]",
               "direction": "Inbound",
               "priority": 3930,
               "protocol": "*",
@@ -1429,7 +1456,7 @@
             "properties": {
               "access": "Allow",
               "destinationAddressPrefix": "*",
-              "destinationPortRange": "[concat(variables('nodeSettings')[2].applicationStartPort, '-', variables('nodeSettings')[2].applicationEndPort)]",
+              "destinationPortRange": "[format('{0}-{1}', variables('nodeSettings')[2].applicationStartPort, variables('nodeSettings')[2].applicationEndPort)]",
               "direction": "Inbound",
               "priority": 3940,
               "protocol": "*",
@@ -1502,15 +1529,10 @@
       }
     },
     {
-      "apiVersion": "2024-03-01",
       "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2024-03-01",
       "name": "[variables('nodeSettings')[2].vmNodeTypeName]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/loadBalancers/', concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[2].vmNodeTypeName))]",
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName'))]"
-      ],
       "properties": {
         "overprovision": "[variables('overProvision')]",
         "upgradePolicy": {
@@ -1520,13 +1542,13 @@
           "extensionProfile": {
             "extensions": [
               {
-                "name": "[concat('ServiceFabricNodeVmExt','_vmNodeType2Name')]",
+                "name": "ServiceFabricNodeVmExt_vmNodeType2Name",
                 "properties": {
                   "type": "ServiceFabricNode",
                   "autoUpgradeMinorVersion": true,
                   "protectedSettings": {
-                    "StorageAccountKey1": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')),'2021-04-01').keys[0].value]",
-                    "StorageAccountKey2": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')),'2021-04-01').keys[1].value]"
+                    "StorageAccountKey1": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').keys[0].value]",
+                    "StorageAccountKey2": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').keys[1].value]"
                   },
                   "publisher": "Microsoft.Azure.ServiceFabric",
                   "settings": {
@@ -1549,20 +1571,20 @@
           "networkProfile": {
             "networkInterfaceConfigurations": [
               {
-                "name": "[concat(variables('nicName'), '-2')]",
+                "name": "[format('{0}-2', variables('nicName'))]",
                 "properties": {
                   "ipConfigurations": [
                     {
-                      "name": "[concat(variables('nicName'),'-',2)]",
+                      "name": "[format('{0}-2', variables('nicName'))]",
                       "properties": {
                         "loadBalancerBackendAddressPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',concat('LB','-', parameters('clusterName'),'-', variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressPool')]"
                           }
                         ],
                         "loadBalancerInboundNatPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools',concat('LB','-', parameters('clusterName'),'-',variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressNatPool')]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName), 'LoadBalancerBEAddressNatPool')]"
                           }
                         ],
                         "subnet": {
@@ -1619,16 +1641,18 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', format('LB-{0}-{1}', parameters('clusterName'), variables('nodeSettings')[2].vmNodeTypeName))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
-      "apiVersion": "2023-11-01-preview",
       "type": "Microsoft.ServiceFabric/clusters",
+      "apiVersion": "2023-11-01-preview",
       "name": "[parameters('clusterName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName'))]"
-      ],
       "properties": {
         "certificate": {
           "thumbprint": "[parameters('certificateThumbprint')]",
@@ -1636,11 +1660,11 @@
         },
         "clusterState": "Default",
         "diagnosticsStorageAccountConfig": {
-          "blobEndpoint": "[reference(resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName')), '2021-04-01').primaryEndpoints.blob]",
+          "blobEndpoint": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').primaryEndpoints.blob]",
           "protectedAccountKeyName": "StorageAccountKey1",
-          "queueEndpoint": "[reference(resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName')), '2021-04-01').primaryEndpoints.queue]",
+          "queueEndpoint": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').primaryEndpoints.queue]",
           "storageAccountName": "[variables('supportLogStorageAccountName')]",
-          "tableEndpoint": "[reference(resourceId('Microsoft.Storage/storageAccounts/', variables('supportLogStorageAccountName')), '2021-04-01').primaryEndpoints.table]"
+          "tableEndpoint": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName')), '2021-04-01').primaryEndpoints.table]"
         },
         "fabricSettings": [
           {
@@ -1653,29 +1677,8 @@
             "name": "Security"
           }
         ],
-        "managementEndpoint": "[concat('https://', reference(variables('lbIPNameUrl')).dnsSettings.fqdn,':',variables('nodeSettings')[0].fabricHttpGatewayPort)]",
-        "copy": [
-          {
-            "name": "nodeTypes",
-            "count": "[length(variables('nodeSettings'))]",
-            "input": {
-              "name": "[variables('nodeSettings')[copyIndex('nodeTypes')].vmNodeTypeName]",
-              "applicationPorts": {
-                "endPort": "[variables('nodeSettings')[copyIndex('nodeTypes')].applicationEndPort]",
-                "startPort": "[variables('nodeSettings')[copyIndex('nodeTypes')].applicationStartPort]"
-              },
-              "clientConnectionEndpointPort": "[variables('nodeSettings')[copyIndex('nodeTypes')].fabricTcpGatewayPort]",
-              "durabilityLevel": "Bronze",
-              "ephemeralPorts": {
-                "endPort": "[variables('nodeSettings')[copyIndex('nodeTypes')].ephemeralEndPort]",
-                "startPort": "[variables('nodeSettings')[copyIndex('nodeTypes')].ephemeralStartPort]"
-              },
-              "httpGatewayEndpointPort": "[variables('nodeSettings')[copyIndex('nodeTypes')].fabricHttpGatewayPort]",
-              "isPrimary": true,
-              "vmInstanceCount": "[variables('nodeSettings')[0].instanceCount]"
-            }
-          }
-        ],
+        "managementEndpoint": "[format('https://{0}:{1}', reference(variables('lbIPNameUrl')).dnsSettings.fqdn, variables('nodeSettings')[0].fabricHttpGatewayPort)]",
+        "nodeTypes": "[variables('clusterNodeTypes')]",
         "provisioningState": "Default",
         "reliabilityLevel": "Silver",
         "upgradeMode": "Automatic",
@@ -1684,13 +1687,16 @@
       "tags": {
         "resourceType": "Service Fabric",
         "clusterName": "[parameters('clusterName')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('supportLogStorageAccountName'))]"
+      ]
     }
   ],
   "outputs": {
     "clusterProperties": {
-      "value": "[reference(parameters('clusterName'))]",
-      "type": "object"
+      "type": "object",
+      "value": "[reference(parameters('clusterName'))]"
     }
   }
 }
