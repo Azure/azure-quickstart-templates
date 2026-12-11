@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "12596807474959348085"
+    }
+  },
   "parameters": {
     "adminUsername": {
       "type": "string",
@@ -83,24 +90,24 @@
   },
   "resources": [
     {
-      "apiVersion": "2020-08-01",
-      "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[concat(parameters('uniqueDnsPrefixForVM'), copyIndex())]",
-      "location": "[parameters('location')]",
       "copy": {
-        "name": "pubIPLoop",
-        "count": "[variables('scaleNumber')]"
+        "name": "uniqueDnsPrefixForVM_resource",
+        "count": "[length(range(0, variables('scaleNumber')))]"
       },
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2020-08-01",
+      "name": "[concat(parameters('uniqueDnsPrefixForVM'), range(0, variables('scaleNumber'))[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "publicIPAllocationMethod": "[parameters('publicIPAddressType')]",
         "dnsSettings": {
-          "domainNameLabel": "[concat(parameters('uniqueDnsPrefixForVM'), copyIndex())]"
+          "domainNameLabel": "[concat(parameters('uniqueDnsPrefixForVM'), range(0, variables('scaleNumber'))[copyIndex()])]"
         }
       }
     },
     {
-      "apiVersion": "2015-06-15",
       "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2015-06-15",
       "name": "DefaultNSG",
       "location": "[parameters('location')]",
       "properties": {
@@ -124,15 +131,15 @@
     },
     {
       "type": "Microsoft.Network/routeTables",
-      "name": "[variables('routeTableName')]",
       "apiVersion": "2015-06-15",
+      "name": "[variables('routeTableName')]",
       "location": "[parameters('location')]",
       "properties": {
         "routes": [
           {
             "name": "VirtualApplianceRouteToSubnet3",
             "properties": {
-              "addressPrefix": "[variables('subnet3Prefix')]",
+              "addressPrefix": "[variables('Subnet3Prefix')]",
               "nextHopType": "VirtualAppliance",
               "nextHopIpAddress": "[variables('NvmPrivateIPAddress')]"
             }
@@ -141,14 +148,10 @@
       }
     },
     {
-      "apiVersion": "2015-06-15",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2015-06-15",
       "name": "[variables('VNetName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/routeTables/', variables('routeTableName'))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups/', variables('nsgname'))]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -187,17 +190,17 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', 'DefaultNSG')]",
+        "[resourceId('Microsoft.Network/routeTables', variables('routeTableName'))]"
+      ]
     },
     {
-      "apiVersion": "2015-06-15",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2015-06-15",
       "name": "Nic0",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('VNetName'))]",
-        "[resourceId('Microsoft.Network/publicIPAddresses/', concat(parameters('uniqueDnsPrefixForVM'), '0'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -205,7 +208,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('uniqueDnsPrefixForVM'), '0'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}0', parameters('uniqueDnsPrefixForVM')))]"
               },
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('VNetName'), variables('Subnet1Name'))]"
@@ -213,17 +216,17 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('uniqueDnsPrefixForVM'), range(0, variables('scaleNumber'))[0]))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('VNetName'))]"
+      ]
     },
     {
-      "apiVersion": "2015-06-15",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2015-06-15",
       "name": "Nic1",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/', concat(parameters('uniqueDnsPrefixForVM'), '1'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('VNetName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -232,7 +235,7 @@
               "privateIPAllocationMethod": "Static",
               "privateIPAddress": "[variables('NvmPrivateIPAddress')]",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('uniqueDnsPrefixForVM'), '1'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}1', parameters('uniqueDnsPrefixForVM')))]"
               },
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('VNetName'), variables('Subnet2Name'))]"
@@ -241,17 +244,17 @@
           }
         ],
         "enableIPForwarding": true
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('uniqueDnsPrefixForVM'), range(0, variables('scaleNumber'))[1]))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('VNetName'))]"
+      ]
     },
     {
-      "apiVersion": "2015-06-15",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2015-06-15",
       "name": "Nic2",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/', concat(parameters('uniqueDnsPrefixForVM'), '2'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('VNetName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -259,7 +262,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('uniqueDnsPrefixForVM'), '2'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}2', parameters('uniqueDnsPrefixForVM')))]"
               },
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('VNetName'), variables('Subnet3Name'))]"
@@ -267,28 +270,27 @@
             }
           }
         ]
-      }
-    },
-    {
-      "apiVersion": "2016-04-30-preview",
-      "type": "Microsoft.Compute/virtualMachines",
-      "name": "[concat(parameters('vmNamePrefix'), copyIndex())]",
-      "location": "[parameters('location')]",
-      "copy": {
-        "name": "vmLoop",
-        "count": "[variables('scaleNumber')]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/networkInterfaces', 'Nic0')]",
-        "[resourceId('Microsoft.Network/networkInterfaces', 'Nic1')]",
-        "[resourceId('Microsoft.Network/networkInterfaces', 'Nic2')]"
-      ],
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('uniqueDnsPrefixForVM'), range(0, variables('scaleNumber'))[2]))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('VNetName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "vmNamePrefix_resource",
+        "count": "[length(range(0, variables('scaleNumber')))]"
+      },
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2016-04-30-preview",
+      "name": "[concat(parameters('vmNamePrefix'), range(0, variables('scaleNumber'))[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "hardwareProfile": {
-          "vmSize": "[parameters('vmSize')]"
+          "vmSize": "[parameters('vmsize')]"
         },
         "osProfile": {
-          "computerName": "[concat(parameters('vmNamePrefix'), copyIndex())]",
+          "computerName": "[concat(parameters('vmNamePrefix'), range(0, variables('scaleNumber'))[copyIndex()])]",
           "adminUsername": "[parameters('adminUsername')]",
           "adminPassword": "[parameters('adminPassword')]"
         },
@@ -306,11 +308,16 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat('Nic', copyIndex()))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('Nic{0}', range(0, variables('scaleNumber'))[copyIndex()]))]"
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', 'Nic0')]",
+        "[resourceId('Microsoft.Network/networkInterfaces', 'Nic1')]",
+        "[resourceId('Microsoft.Network/networkInterfaces', 'Nic2')]"
+      ]
     }
   ]
 }

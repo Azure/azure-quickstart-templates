@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "15126395094858924142"
+    }
+  },
   "parameters": {
     "administratorLogin": {
       "type": "string",
@@ -94,7 +101,7 @@
         "name": "StandardPool",
         "tier": "Standard"
       },
-      "Premium":  {
+      "Premium": {
         "name": "PremiumPool",
         "tier": "Premium"
       },
@@ -104,9 +111,9 @@
         "tier": "GeneralPurpose"
       },
       "BC_Gen5": {
-          "family": "Gen5",
-          "name": "BC_Gen5",
-          "tier": "BusinessCritical"
+        "family": "Gen5",
+        "name": "BC_Gen5",
+        "tier": "BusinessCritical"
       }
     },
     "skuName": "[variables('editionToSkuMap')[parameters('edition')].name]",
@@ -116,8 +123,8 @@
     {
       "type": "Microsoft.Sql/servers",
       "apiVersion": "2020-02-02-preview",
-      "location": "[parameters('location')]",
       "name": "[parameters('serverName')]",
+      "location": "[parameters('location')]",
       "properties": {
         "administratorLogin": "[parameters('administratorLogin')]",
         "administratorLoginPassword": "[parameters('administratorLoginPassword')]",
@@ -127,11 +134,8 @@
     {
       "type": "Microsoft.Sql/servers/elasticPools",
       "apiVersion": "2020-02-02-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.Sql/servers/', parameters('serverName'))]"
-      ],
+      "name": "[format('{0}/{1}', parameters('serverName'), format('{0}', parameters('elasticPoolName')))]",
       "location": "[parameters('location')]",
-      "name": "[concat(parameters('serverName'), '/', parameters('elasticPoolName'))]",
       "sku": {
         "name": "[variables('skuName')]",
         "tier": "[variables('skuTier')]",
@@ -139,46 +143,49 @@
       },
       "properties": {
         "perDatabaseSettings": {
-        "minCapacity": "[parameters('databaseCapacityMin')]",
-        "maxCapacity": "[parameters('databaseCapacityMax')]"
+          "minCapacity": "[parameters('databaseCapacityMin')]",
+          "maxCapacity": "[parameters('databaseCapacityMax')]"
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('serverName'))]"
+      ]
     },
     {
+      "copy": {
+        "name": "serverName_databasesNames",
+        "count": "[length(parameters('databasesNames'))]"
+      },
       "type": "Microsoft.Sql/servers/databases",
-      "name": "[concat(parameters('serverName'), '/', parameters('databasesNames')[copyIndex()])]",
-      "location": "[parameters('location')]",
       "apiVersion": "2020-02-02-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.Sql/servers/', parameters('serverName'))]",
-        "[resourceId('Microsoft.Sql/servers/elasticpools', parameters('serverName'), parameters('elasticPoolName'))]"
-      ],
+      "name": "[format('{0}/{1}', parameters('serverName'), parameters('databasesNames')[copyIndex()])]",
+      "location": "[parameters('location')]",
       "sku": {
-          "name": "ElasticPool",
-          "tier": "[variables('skuTier')]",
-          "capacity": 0
+        "name": "ElasticPool",
+        "tier": "[variables('skuTier')]",
+        "capacity": 0
       },
       "properties": {
         "collation": "[parameters('databaseCollation')]",
-        "elasticPoolId": "[resourceId('Microsoft.Sql/servers/elasticpools', parameters('serverName'), parameters('elasticPoolName'))]"
+        "elasticPoolId": "[resourceId('Microsoft.Sql/servers/elasticPools', parameters('serverName'), format('{0}', parameters('elasticPoolName')))]"
       },
-      "copy": {
-        "name": "addDatabasesInElasticPool",
-        "count": "[length(parameters('databasesNames'))]"
-      }
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('serverName'))]",
+        "[resourceId('Microsoft.Sql/servers/elasticPools', parameters('serverName'), format('{0}', parameters('elasticPoolName')))]"
+      ]
     },
     {
+      "type": "Microsoft.Sql/servers/firewallRules",
       "apiVersion": "2020-02-02-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.Sql/servers/', parameters('serverName'))]"
-      ],
+      "name": "[format('{0}/{1}', parameters('serverName'), 'AllowAllWindowsAzureIps')]",
       "location": "[parameters('location')]",
-      "name": "[concat(parameters('serverName'), '/', 'AllowAllWindowsAzureIps')]",
       "properties": {
         "endIpAddress": "0.0.0.0",
         "startIpAddress": "0.0.0.0"
       },
-      "type": "Microsoft.Sql/servers/firewallrules"
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('serverName'))]"
+      ]
     }
   ]
 }
