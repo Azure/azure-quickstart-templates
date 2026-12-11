@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "1013606637811733250"
+    }
+  },
   "parameters": {
     "clusterNamePrefix": {
       "type": "string",
@@ -94,44 +101,44 @@
       ],
       "metadata": {
         "description": "This is the Zookeepernode Azure Virtual Machine size, and will affect the cost. If you don't know, just leave the default value."
-      }    
-    }    
+      }
+    }
   },
   "variables": {
     "clusterNode1": {
-      "name": "[concat(parameters('clusterNamePrefix'),'1')]",
+      "name": "[format('{0}1', parameters('clusterNamePrefix'))]",
       "defaultStorageAccount": {
         "name": "[uniqueString(resourceGroup().id)]",
         "type": "Standard_LRS"
       }
     },
     "clusterNode2": {
-      "name": "[concat(parameters('clusterNamePrefix'),'2')]",
+      "name": "[format('{0}2', parameters('clusterNamePrefix'))]",
       "defaultStorageAccount": {
         "name": "[uniqueString(resourceGroup().id, deployment().name)]",
         "type": "Standard_LRS"
       }
     },
     "vNet1": {
-      "name": "[concat(parameters('clusterNamePrefix'),'-vnet1')]",
+      "name": "[format('{0}-vnet1', parameters('clusterNamePrefix'))]",
       "addressSpacePrefix": "10.1.0.0/16",
       "subnetName": "subnet1",
       "subnetPrefix": "10.1.0.0/24",
-      "peeringName": "[concat(parameters('clusterNamePrefix'),'-vnet1/PeeringToVNet2')]"
+      "peeringName": "[format('{0}-vnet1/PeeringToVNet2', parameters('clusterNamePrefix'))]"
     },
     "vNet2": {
-      "name": "[concat(parameters('clusterNamePrefix'),'-vnet2')]",
+      "name": "[format('{0}-vnet2', parameters('clusterNamePrefix'))]",
       "addressSpacePrefix": "10.2.0.0/16",
       "subnetName": "subnet1",
       "subnetPrefix": "10.2.0.0/24",
-      "peeringName": "[concat(parameters('clusterNamePrefix'),'-vnet2/PeeringToVNet1')]"
+      "peeringName": "[format('{0}-vnet2/PeeringToVNet1', parameters('clusterNamePrefix'))]"
     }
   },
   "resources": [
     {
       "type": "Microsoft.Network/virtualNetworks",
-      "name": "[variables('vNet1').name]",
       "apiVersion": "2020-07-01",
+      "name": "[variables('vNet1').name]",
       "location": "[parameters('location')]",
       "properties": {
         "addressSpace": {
@@ -151,8 +158,8 @@
     },
     {
       "type": "Microsoft.Network/virtualNetworks",
-      "name": "[variables('vNet2').name]",
       "apiVersion": "2020-07-01",
+      "name": "[variables('vNet2').name]",
       "location": "[parameters('location')]",
       "properties": {
         "addressSpace": {
@@ -172,13 +179,9 @@
     },
     {
       "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+      "apiVersion": "2020-07-01",
       "name": "[variables('vNet1').peeringName]",
       "location": "[parameters('location')]",
-      "apiVersion": "2020-07-01", 
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/',variables('vNet1').name)]",
-        "[resourceId('Microsoft.Network/virtualNetworks/',variables('vNet2').name)]"
-      ],
       "properties": {
         "allowVirtualNetworkAccess": true,
         "allowForwardedTraffic": false,
@@ -187,17 +190,17 @@
         "remoteVirtualNetwork": {
           "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet2').name)]"
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet1').name)]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet2').name)]"
+      ]
     },
     {
       "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+      "apiVersion": "2020-07-01",
       "name": "[variables('vNet2').peeringName]",
       "location": "[parameters('location')]",
-      "apiVersion": "2020-07-01",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks/',variables('vNet1').name)]",
-        "[resourceId('Microsoft.Network/virtualNetworks/',variables('vNet2').name)]"
-      ],
       "properties": {
         "allowVirtualNetworkAccess": true,
         "allowForwardedTraffic": false,
@@ -206,13 +209,17 @@
         "remoteVirtualNetwork": {
           "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet1').name)]"
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet1').name)]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet2').name)]"
+      ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2019-06-01",
       "name": "[variables('clusterNode1').defaultStorageAccount.name]",
       "location": "[parameters('location')]",
-      "apiVersion": "2019-06-01",
       "sku": {
         "name": "[variables('clusterNode1').defaultStorageAccount.type]"
       },
@@ -220,14 +227,10 @@
       "properties": {}
     },
     {
-      "name": "[variables('clusterNode1').name]",
       "type": "Microsoft.HDInsight/clusters",
-      "location": "[parameters('location')]",
       "apiVersion": "2018-06-01-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/',variables('clusterNode1').defaultStorageAccount.name)]",
-        "[resourceId('Microsoft.Network/virtualNetworks/',variables('vNet1').name)]"
-      ],
+      "name": "[variables('clusterNode1').name]",
+      "location": "[parameters('location')]",
       "properties": {
         "clusterVersion": "4.0",
         "osType": "Linux",
@@ -244,7 +247,7 @@
         "storageProfile": {
           "storageaccounts": [
             {
-              "name": "[replace(replace(reference(resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode1').defaultStorageAccount.name), '2019-06-01').primaryEndpoints.blob,'https://',''),'/','')]",
+              "name": "[replace(replace(reference(resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode1').defaultStorageAccount.name), '2019-06-01').primaryEndpoints.blob, 'https://', ''), '/', '')]",
               "isDefault": true,
               "container": "[variables('clusterNode1').name]",
               "key": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode1').defaultStorageAccount.name), '2019-06-01').keys[0].value]"
@@ -257,7 +260,7 @@
               "name": "headnode",
               "targetInstanceCount": 2,
               "hardwareProfile": {
-              "vmSize": "[parameters('HeadNodeVirtualMachineSize')]"
+                "vmSize": "[parameters('HeadNodeVirtualMachineSize')]"
               },
               "osProfile": {
                 "linuxOperatingSystemProfile": {
@@ -274,7 +277,7 @@
               "name": "workernode",
               "targetInstanceCount": 2,
               "hardwareProfile": {
-              "vmSize": "[parameters('WorkerNodeVirtualMachineSize')]"
+                "vmSize": "[parameters('WorkerNodeVirtualMachineSize')]"
               },
               "osProfile": {
                 "linuxOperatingSystemProfile": {
@@ -291,7 +294,7 @@
               "name": "zookeepernode",
               "targetInstanceCount": 3,
               "hardwareProfile": {
-              "vmSize": "[parameters('ZookeeperNodeVirtualMachineSize')]"
+                "vmSize": "[parameters('ZookeeperNodeVirtualMachineSize')]"
               },
               "osProfile": {
                 "linuxOperatingSystemProfile": {
@@ -306,13 +309,17 @@
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode1').defaultStorageAccount.name)]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet1').name)]"
+      ]
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2019-06-01",
       "name": "[variables('clusterNode2').defaultStorageAccount.name]",
       "location": "[parameters('location')]",
-      "apiVersion": "2019-06-01",
       "sku": {
         "name": "[variables('clusterNode2').defaultStorageAccount.type]"
       },
@@ -320,14 +327,10 @@
       "properties": {}
     },
     {
-      "name": "[variables('clusterNode2').name]",
       "type": "Microsoft.HDInsight/clusters",
-      "location": "[parameters('location')]",
       "apiVersion": "2018-06-01-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/',variables('clusterNode2').defaultStorageAccount.name)]",
-        "[resourceId('Microsoft.Network/virtualNetworks/',variables('vNet2').name)]"
-      ],
+      "name": "[variables('clusterNode2').name]",
+      "location": "[parameters('location')]",
       "properties": {
         "clusterVersion": "4.0",
         "osType": "Linux",
@@ -344,7 +347,7 @@
         "storageProfile": {
           "storageaccounts": [
             {
-              "name": "[replace(replace(reference(resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode2').defaultStorageAccount.name), '2019-06-01').primaryEndpoints.blob,'https://',''),'/','')]",
+              "name": "[replace(replace(reference(resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode2').defaultStorageAccount.name), '2019-06-01').primaryEndpoints.blob, 'https://', ''), '/', '')]",
               "isDefault": true,
               "container": "[variables('clusterNode2').name]",
               "key": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode2').defaultStorageAccount.name), '2019-06-01').keys[0].value]"
@@ -357,7 +360,7 @@
               "name": "headnode",
               "targetInstanceCount": 2,
               "hardwareProfile": {
-              "vmSize": "[parameters('HeadNodeVirtualMachineSize')]"
+                "vmSize": "[parameters('HeadNodeVirtualMachineSize')]"
               },
               "osProfile": {
                 "linuxOperatingSystemProfile": {
@@ -374,7 +377,7 @@
               "name": "workernode",
               "targetInstanceCount": 2,
               "hardwareProfile": {
-              "vmSize": "[parameters('WorkerNodeVirtualMachineSize')]"
+                "vmSize": "[parameters('WorkerNodeVirtualMachineSize')]"
               },
               "osProfile": {
                 "linuxOperatingSystemProfile": {
@@ -391,7 +394,7 @@
               "name": "zookeepernode",
               "targetInstanceCount": 3,
               "hardwareProfile": {
-              "vmSize": "[parameters('ZookeeperNodeVirtualMachineSize')]"
+                "vmSize": "[parameters('ZookeeperNodeVirtualMachineSize')]"
               },
               "osProfile": {
                 "linuxOperatingSystemProfile": {
@@ -406,25 +409,29 @@
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('clusterNode2').defaultStorageAccount.name)]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet2').name)]"
+      ]
     }
   ],
   "outputs": {
     "vnet1": {
       "type": "object",
-      "value": "[reference(resourceId('Microsoft.Network/virtualNetworks',variables('vNet1').name))]"
+      "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', variables('vNet1').name))]"
     },
     "vnet2": {
       "type": "object",
-      "value": "[reference(resourceId('Microsoft.Network/virtualNetworks',variables('vNet2').name))]"
+      "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', variables('vNet2').name))]"
     },
     "cluster1": {
       "type": "object",
-      "value": "[reference(resourceId('Microsoft.HDInsight/clusters',variables('clusterNode1').name))]"
+      "value": "[reference(resourceId('Microsoft.HDInsight/clusters', variables('clusterNode1').name))]"
     },
     "cluster2": {
       "type": "object",
-      "value": "[reference(resourceId('Microsoft.HDInsight/clusters',variables('clusterNode2').name))]"
+      "value": "[reference(resourceId('Microsoft.HDInsight/clusters', variables('clusterNode2').name))]"
     }
   }
 }

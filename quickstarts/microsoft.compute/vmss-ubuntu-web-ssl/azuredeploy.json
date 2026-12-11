@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "18391183369671287260"
+    }
+  },
   "parameters": {
     "vmSku": {
       "type": "string",
@@ -21,17 +28,17 @@
     },
     "vmssName": {
       "type": "string",
+      "maxLength": 61,
       "metadata": {
         "description": "String used as a base for naming resources. Must be 3-61 characters in length and globally unique across Azure. A hash is prepended to this string for some resources, and resource-specific information is appended."
-      },
-      "maxLength": 61
+      }
     },
     "capacity": {
       "type": "int",
+      "maxValue": 100,
       "metadata": {
         "description": "Number of VM instances (100 or less)."
-      },
-      "maxValue": 100
+      }
     },
     "adminUsername": {
       "type": "string",
@@ -83,17 +90,17 @@
     },
     "_artifactsLocation": {
       "type": "string",
+      "defaultValue": "https://raw.githubusercontent.com/azure/azure-quickstart-templates/master/quickstarts/microsoft.compute/vmss-ubuntu-web-ssl/configuressl.sh",
       "metadata": {
         "description": "The base URI where artifacts required by this template are located. When the template is deployed using the accompanying scripts, a private location in the subscription will be used and this value will be automatically generated."
-      },
-      "defaultValue": "https://raw.githubusercontent.com/azure/azure-quickstart-templates/master/quickstarts/microsoft.compute/vmss-ubuntu-web-ssl/configuressl.sh"
+      }
     },
     "_artifactsLocationSasToken": {
       "type": "securestring",
+      "defaultValue": "",
       "metadata": {
         "description": "The sasToken required to access _artifactsLocation.  When the template is deployed using the accompanying scripts, a sasToken will be automatically generated."
-      },
-      "defaultValue": ""
+      }
     },
     "location": {
       "type": "string",
@@ -124,19 +131,19 @@
     "namingInfix": "[toLower(substring(concat(parameters('vmssName'), uniqueString(resourceGroup().id)), 0, 9))]",
     "addressPrefix": "10.0.0.0/16",
     "subnetPrefix": "10.0.0.0/24",
-    "virtualNetworkName": "[concat(variables('namingInfix'), 'vnet')]",
-    "subnetName": "[concat(variables('namingInfix'), 'subnet')]",
-    "lbName": "[concat(variables('namingInfix'), 'lb')]",
-    "bepoolName": "[concat(variables('lbName'), 'bepool')]",
-    "fepoolName": "[concat(variables('lbName'), 'fepool')]",
-    "lbID": "[resourceId('Microsoft.Network/loadBalancers',variables('lbName'))]",
-    "bepoolID": "[concat(variables('lbID'),'/backendAddressPools/', variables('bepoolName'))]",
-    "feIpConfigName": "[concat(variables('fepoolName'), 'IpConfig')]",
-    "feIpConfigId": "[concat(variables('lbID'),'/frontendIPConfigurations/', variables('feIpConfigName'))]",
-    "pipName": "[concat(variables('namingInfix'), 'pip')]",
-    "nicName": "[concat(variables('namingInfix'), 'nic')]",
-    "natPoolName": "[concat(variables('lbName'), 'natpool')]",
-    "ipConfigName": "[concat(variables('namingInfix'), 'ipconfig')]",
+    "virtualNetworkName": "[format('{0}vnet', variables('namingInfix'))]",
+    "subnetName": "[format('{0}subnet', variables('namingInfix'))]",
+    "lbName": "[format('{0}lb', variables('namingInfix'))]",
+    "bepoolName": "[format('{0}bepool', variables('lbName'))]",
+    "fepoolName": "[format('{0}fepool', variables('lbName'))]",
+    "lbID": "[resourceId('Microsoft.Network/loadBalancers', variables('lbName'))]",
+    "bepoolID": "[format('{0}/backendAddressPools/{1}', variables('lbID'), variables('bepoolName'))]",
+    "feIpConfigName": "[format('{0}IpConfig', variables('fepoolName'))]",
+    "feIpConfigId": "[format('{0}/frontendIPConfigurations/{1}', variables('lbID'), variables('feIpConfigName'))]",
+    "pipName": "[format('{0}pip', variables('namingInfix'))]",
+    "nicName": "[format('{0}nic', variables('namingInfix'))]",
+    "natPoolName": "[format('{0}natpool', variables('lbName'))]",
+    "ipConfigName": "[format('{0}ipconfig', variables('namingInfix'))]",
     "httpProbeName": "httpProbe",
     "httpsProbeName": "httpsProbe",
     "osType": {
@@ -151,7 +158,7 @@
       "ssh": {
         "publicKeys": [
           {
-            "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+            "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
             "keyData": "[parameters('adminPasswordOrKey')]"
           }
         ]
@@ -161,9 +168,9 @@
   "resources": [
     {
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2016-03-30",
       "name": "[variables('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2016-03-30",
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -182,9 +189,9 @@
     },
     {
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2016-03-30",
       "name": "[variables('pipName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2016-03-30",
       "properties": {
         "publicIPAllocationMethod": "Dynamic",
         "dnsSettings": {
@@ -194,12 +201,9 @@
     },
     {
       "type": "Microsoft.Network/loadBalancers",
+      "apiVersion": "2016-03-30",
       "name": "[variables('lbName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2016-03-30",
-      "dependsOn": [
-        "[concat('Microsoft.Network/publicIPAddresses/', variables('pipName'))]"
-      ],
       "tags": {
         "displayName": "Load Balancer"
       },
@@ -250,7 +254,7 @@
               "enableFloatingIP": false,
               "idleTimeoutInMinutes": 5,
               "probe": {
-                "id": "[concat(variables('lbId'), '/probes/', variables('httpProbeName'))]"
+                "id": "[concat(variables('lbID'), '/probes/', variables('httpProbeName'))]"
               }
             }
           },
@@ -262,7 +266,7 @@
                 "id": "[variables('feIpConfigId')]"
               },
               "backendAddressPool": {
-                "id": "[variables('bepoolId')]"
+                "id": "[variables('bepoolID')]"
               },
               "protocol": "Tcp",
               "frontendPort": 443,
@@ -295,17 +299,16 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2016-04-30-preview",
       "name": "[variables('namingInfix')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2016-04-30-preview",
-      "dependsOn": [
-        "[concat('Microsoft.Network/loadBalancers/', variables('lbName'))]",
-        "[concat('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]"
-      ],
       "sku": {
         "name": "[parameters('vmSku')]",
         "tier": "Standard",
@@ -356,16 +359,16 @@
                       "name": "[variables('ipConfigName')]",
                       "properties": {
                         "subnet": {
-                          "id": "[resourceId( 'Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('subnetName'))]"
+                          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('virtualNetworkName'), variables('subnetName'))]"
                         },
                         "loadBalancerBackendAddressPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', variables('lbName'), variables('bePoolName'))]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', variables('lbName'), variables('bepoolName'))]"
                           }
                         ],
                         "loadBalancerInboundNatPools": [
                           {
-                            "id": "[resourceId( 'Microsoft.Network/loadBalancers/inboundNatPools', variables('lbName'), variables('natPoolName'))]"
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatPools', variables('lbName'), variables('natPoolName'))]"
                           }
                         ]
                       }
@@ -386,24 +389,28 @@
                   "autoUpgradeMinorVersion": false,
                   "settings": {
                     "fileUris": [
-                      "[concat(parameters('_artifactsLocation'), '/', parameters('scriptFileName'), parameters('_artifactsLocationSasToken'))]"
+                      "[format('{0}/{1}{2}', parameters('_artifactsLocation'), parameters('scriptFileName'), parameters('_artifactsLocationSasToken'))]"
                     ]
                   },
                   "protectedSettings": {
-                    "commandToExecute": "[concat('bash ', parameters('scriptFileName'), ' ', parameters('certThumbPrint'), ' ', parameters('caCertThumbPrint'))]"
+                    "commandToExecute": "[format('bash {0} {1} {2}', parameters('scriptFileName'), parameters('certThumbPrint'), parameters('caCertThumbPrint'))]"
                   }
                 }
               }
             ]
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', variables('lbName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     }
   ],
   "outputs": {
     "fqdn": {
       "type": "string",
-      "value": "[reference( variables('pipName') ).dnsSettings.fqdn]"
+      "value": "[reference(variables('pipName')).dnsSettings.fqdn]"
     }
   }
 }

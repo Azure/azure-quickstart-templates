@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "1522435223680415132"
+    }
+  },
   "parameters": {
     "adminUsername": {
       "type": "string",
@@ -102,7 +109,7 @@
     }
   },
   "variables": {
-    "storageAccountName": "[concat('diags', uniquestring(resourceGroup().id))]",
+    "storageAccountName": "[format('diags{0}', uniqueString(resourceGroup().id))]",
     "nicName": "dynamicDisksVMNic",
     "addressPrefix": "10.0.0.0/16",
     "subnetName": "Subnet",
@@ -122,28 +129,27 @@
         "name": "Standard_LRS"
       },
       "kind": "Storage",
-      "properties": {
-      }
+      "properties": {}
     },
     {
+      "copy": {
+        "name": "publicIPAddress",
+        "count": "[length(range(0, parameters('numberOfVms')))]"
+      },
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2019-06-01",
-      "name": "[concat(variables('publicIPAddressName'), copyIndex())]",
+      "name": "[concat(variables('publicIPAddressName'), range(0, parameters('numberOfVms'))[copyIndex()])]",
       "location": "[parameters('location')]",
-      "copy": {
-        "name": "ipLoop",
-        "count": "[parameters('numberOfVms')]"
-      },
       "properties": {
         "publicIPAllocationMethod": "Dynamic",
         "dnsSettings": {
-          "domainNameLabel": "[concat(parameters('dnsLabelPrefix'), copyIndex())]"
+          "domainNameLabel": "[concat(parameters('dnsLabelPrefix'), range(0, parameters('numberOfVms'))[copyIndex()])]"
         }
       }
     },
     {
-      "apiVersion": "2019-06-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2019-06-01",
       "name": "[variables('virtualNetworkName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -163,18 +169,14 @@
       }
     },
     {
-      "apiVersion": "2019-06-01",
-      "type": "Microsoft.Network/networkInterfaces",
-      "name": "[concat(variables('nicName'), copyIndex())]",
-      "location": "[parameters('location')]",
       "copy": {
-        "name": "nicLoop",
-        "count": "[parameters('numberOfVms')]"
+        "name": "nic",
+        "count": "[length(range(0, parameters('numberOfVms')))]"
       },
-      "dependsOn": [
-        "ipLoop",
-        "[variables('virtualNetworkName')]"
-      ],
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2019-06-01",
+      "name": "[concat(variables('nicName'), range(0, parameters('numberOfVms'))[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "ipConfigurations": [
           {
@@ -182,7 +184,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('publicIPAddressName'), copyIndex()))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('publicIPAddressName'), range(0, parameters('numberOfVms'))[copyIndex()]))]"
               },
               "subnet": {
                 "id": "[variables('subnetRef')]"
@@ -190,31 +192,44 @@
             }
           }
         ]
-      }
-    },
-    {
-      "apiVersion": "2019-03-01",
-      "type": "Microsoft.Compute/virtualMachines",
-      "name": "[concat(variables('vmName'), copyIndex())]",
-      "location": "[parameters('location')]",
-      "copy": {
-        "name": "vmLoop",
-        "count": "[parameters('numberOfVms')]"
       },
       "dependsOn": [
-        "[variables('storageAccountName')]",
-        "nicLoop"
-      ],
+        "publicIPAddress",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "vm",
+        "count": "[length(range(0, parameters('numberOfVms')))]"
+      },
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2019-03-01",
+      "name": "[concat(variables('vmName'), range(0, parameters('numberOfVms'))[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
         },
         "osProfile": {
-          "computerName": "[concat(variables('vmName'), copyIndex())]",
+          "computerName": "[concat(variables('vmName'), range(0, parameters('numberOfVms'))[copyIndex()])]",
           "adminUsername": "[parameters('adminUsername')]",
           "adminPassword": "[parameters('adminPassword')]"
         },
         "storageProfile": {
+          "copy": [
+            {
+              "name": "dataDisks",
+              "count": "[length(range(0, parameters('numDataDisks')))]",
+              "input": {
+                "caching": "ReadWrite",
+                "diskSizeGB": "[parameters('sizeOfDataDisksInGB')]",
+                "lun": "[range(0, parameters('numDataDisks'))[copyIndex('dataDisks')]]",
+                "name": "[format('{0}-datadisk{1}{2}', variables('vmName'), range(0, parameters('numberOfVms'))[copyIndex()], range(0, parameters('numDataDisks'))[copyIndex('dataDisks')])]",
+                "createOption": "Empty"
+              }
+            }
+          ],
           "imageReference": {
             "publisher": "MicrosoftWindowsServer",
             "offer": "WindowsServer",
@@ -222,28 +237,15 @@
             "version": "latest"
           },
           "osDisk": {
-            "name": "[concat(variables('vmName'), copyIndex(),'_OSDisk')]",
+            "name": "[format('{0}{1}_OSDisk', variables('vmName'), range(0, parameters('numberOfVms'))[copyIndex()])]",
             "caching": "ReadWrite",
             "createOption": "FromImage"
-          },
-          "copy": [
-            {
-              "name": "dataDisks",
-              "count": "[parameters('numDataDisks')]",
-              "input": {
-                "caching": "ReadWrite",
-                "diskSizeGB": "[parameters('sizeOfDataDisksInGB')]",
-                "lun": "[copyIndex('dataDisks')]",
-                "name": "[concat(variables('vmName'), '-datadisk',copyIndex(), copyIndex('dataDisks'))]",
-                "createOption": "Empty"
-              }
-            }
-          ]
+          }
         },
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat(variables('nicName'), copyIndex()))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat(variables('nicName'), range(0, parameters('numberOfVms'))[copyIndex()]))]"
             }
           ]
         },
@@ -253,7 +255,11 @@
             "storageUri": "[reference(variables('storageAccountName')).primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "nic",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
     }
   ]
 }

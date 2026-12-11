@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "15969328174630702190"
+    }
+  },
   "parameters": {
     "vmName": {
       "type": "string",
@@ -11,11 +18,11 @@
     },
     "osType": {
       "type": "string",
+      "defaultValue": "Windows",
       "allowedValues": [
         "Windows",
         "Linux"
       ],
-      "defaultValue": "Windows",
       "metadata": {
         "description": "Type of OS on the existing vhd"
       }
@@ -104,17 +111,17 @@
     }
   },
   "variables": {
-    "diagStorageAccountName": "[concat(uniquestring(resourceGroup().id), 'specvm')]",
-    "subnetRef": "[resourceId(parameters('virtualNetworkResourceGroup'), 'Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'),  parameters('subnetName'))]",
+    "diagStorageAccountName": "[format('{0}specvm', uniqueString(resourceGroup().id))]",
+    "subnetRef": "[resourceId(parameters('virtualNetworkResourceGroup'), 'Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('subnetName'))]",
     "nicName": "nic",
     "publicIPAddressName": "publicIp",
-    "imageName": "[concat(parameters('vmName'), '-image')]",
+    "imageName": "[format('{0}-image', parameters('vmName'))]",
     "linuxConfiguration": {
       "disablePasswordAuthentication": true,
       "ssh": {
         "publicKeys": [
           {
-            "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+            "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
             "keyData": "[parameters('adminPasswordOrKey')]"
           }
         ]
@@ -124,8 +131,8 @@
   "resources": [
     {
       "condition": "[equals(parameters('vNetNewOrExisting'), 'new')]",
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2020-06-01",
       "name": "[parameters('virtualNetworkName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -146,8 +153,8 @@
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
-      "name": "[variables('diagStorageAccountName')]",
       "apiVersion": "2019-06-01",
+      "name": "[variables('diagStorageAccountName')]",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard_LRS"
@@ -156,8 +163,8 @@
       "properties": {}
     },
     {
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2020-06-01",
       "name": "[variables('publicIPAddressName')]",
       "location": "[parameters('location')]",
       "tags": {
@@ -171,13 +178,10 @@
       }
     },
     {
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2020-06-01",
       "name": "[variables('nicName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[variables('publicIPAddressName')]"
-      ],
       "tags": {
         "displayName": "NetworkInterface"
       },
@@ -196,7 +200,10 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/images",
@@ -217,17 +224,13 @@
       }
     },
     {
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2020-06-01",
       "name": "[parameters('vmName')]",
       "location": "[parameters('location')]",
       "tags": {
         "displayName": "VirtualMachine"
       },
-      "dependsOn": [
-        "[variables('nicName')]",
-        "[variables('imageName')]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -240,7 +243,7 @@
         },
         "storageProfile": {
           "imageReference": {
-              "id": "[resourceId('Microsoft.Compute/images', variables('imageName'))]"
+            "id": "[resourceId('Microsoft.Compute/images', variables('imageName'))]"
           }
         },
         "networkProfile": {
@@ -256,7 +259,11 @@
             "storageUri": "[reference(variables('diagStorageAccountName')).primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/images', variables('imageName'))]",
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
+      ]
     }
   ]
 }

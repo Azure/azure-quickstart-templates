@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: vm-sql-existing-autobackup-update
 languages:
+- bicep
 - json
 ---
 # Existing SQL Server Auto Backup setup
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.compute/vm-sql-existing-autobackup-update/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.compute/vm-sql-existing-autobackup-update/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.compute/vm-sql-existing-autobackup-update/PublicDeployment.svg)

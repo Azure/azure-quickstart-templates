@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "3062162609760514507"
+    }
+  },
   "parameters": {
     "vmName": {
       "type": "string",
@@ -42,13 +49,13 @@
         "description": "Name of the existing VNET"
       }
     },
-    "existingVirtualNetworkResourceGroup":{  
-      "type":"string",
-      "defaultValue":"[resourceGroup().name]",
-      "metadata":{  
-         "description":"Name of the existing VNET resource group"
+    "existingVirtualNetworkResourceGroup": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().name]",
+      "metadata": {
+        "description": "Name of the existing VNET resource group"
       }
-   },
+    },
     "subnetName": {
       "type": "string",
       "metadata": {
@@ -64,16 +71,16 @@
     }
   },
   "variables": {
-    "diagStorageAccountName": "[concat(parameters('vmName'), 'diag')]",
+    "diagStorageAccountName": "[format('{0}diag', parameters('vmName'))]",
     "publicIPAddressType": "Dynamic",
-    "subnetRef": "[resourceId(parameters('existingVirtualNetworkResourceGroup'), 'Microsoft.Network/virtualNetworks/subnets', parameters('existingVirtualNetworkName'),  parameters('subnetName'))]",
-    "nicName": "[concat(parameters('vmName'), '-nic1')]",
-    "publicIPAddressName": "[concat(parameters('vmName'), '-pip')]"
+    "subnetRef": "[resourceId(parameters('existingVirtualNetworkResourceGroup'), 'Microsoft.Network/virtualNetworks/subnets', parameters('existingVirtualNetworkName'), parameters('subnetName'))]",
+    "nicName": "[format('{0}-nic1', parameters('vmName'))]",
+    "publicIPAddressName": "[format('{0}-pip', parameters('vmName'))]"
   },
   "resources": [
     {
-      "apiVersion": "2021-01-01",
       "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2021-01-01",
       "name": "[variables('diagStorageAccountName')]",
       "location": "[parameters('location')]",
       "sku": {
@@ -83,8 +90,8 @@
       "properties": {}
     },
     {
-      "apiVersion": "2020-11-01",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2020-11-01",
       "name": "[variables('publicIPAddressName')]",
       "location": "[parameters('location')]",
       "tags": {
@@ -95,13 +102,10 @@
       }
     },
     {
-      "apiVersion": "2020-11-01",
       "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2020-11-01",
       "name": "[variables('nicName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/', variables('publicIPAddressName'))]"
-      ],
       "tags": {
         "displayName": "NetworkInterface"
       },
@@ -112,7 +116,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',variables('publicIPAddressName'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]"
               },
               "subnet": {
                 "id": "[variables('subnetRef')]"
@@ -120,17 +124,20 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/disks",
       "apiVersion": "2017-03-30",
-      "name": "[concat(parameters('vmName'), '_OSdisk')]",
+      "name": "[format('{0}_OSdisk', parameters('vmName'))]",
       "location": "[parameters('location')]",
       "properties": {
         "creationData": {
           "createOption": "Import",
-          "sourceUri":"[parameters('osDiskVhdUri')]"
+          "sourceUri": "[parameters('osDiskVhdUri')]"
         },
         "osType": "[parameters('osType')]"
       }
@@ -138,28 +145,23 @@
     {
       "type": "Microsoft.Compute/disks",
       "apiVersion": "2017-03-30",
-      "name": "[concat(parameters('vmName'), '_Datadisk')]",
-      "location": "[parameters('location')]",         
+      "name": "[format('{0}_Datadisk', parameters('vmName'))]",
+      "location": "[parameters('location')]",
       "properties": {
         "creationData": {
           "createOption": "Import",
-          "sourceUri":"[parameters('dataDisk0VhdUri')]"
+          "sourceUri": "[parameters('dataDisk0VhdUri')]"
         }
       }
     },
     {
-      "apiVersion": "2020-12-01",
       "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2020-12-01",
       "name": "[parameters('vmName')]",
       "location": "[parameters('location')]",
       "tags": {
         "displayName": "VirtualMachine"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkInterfaces/', variables('nicName'))]",
-        "[resourceId('Microsoft.Compute/disks', concat(parameters('vmName'), '_OSdisk'))]",
-        "[resourceId('Microsoft.Compute/disks', concat(parameters('vmName'), '_Datadisk'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -170,14 +172,14 @@
             "caching": "ReadWrite",
             "createOption": "Attach",
             "managedDisk": {
-              "id": "[resourceId('Microsoft.Compute/disks', concat(parameters('vmName'), '_OSdisk'))]"
+              "id": "[resourceId('Microsoft.Compute/disks', format('{0}_OSdisk', parameters('vmName')))]"
             }
           },
           "dataDisks": [
             {
               "lun": 0,
               "managedDisk": {
-                "id": "[resourceId('Microsoft.Compute/disks', concat(parameters('vmName'), '_Datadisk'))]"
+                "id": "[resourceId('Microsoft.Compute/disks', format('{0}_Datadisk', parameters('vmName')))]"
               },
               "caching": "ReadOnly",
               "createOption": "Attach"
@@ -187,17 +189,22 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces',variables('nicName'))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
             }
           ]
         },
         "diagnosticsProfile": {
           "bootDiagnostics": {
-            "enabled":  true ,
-            "storageUri": "[reference(variables('diagStorageAccountName'), '2021-02-01').primaryEndpoints['blob']]"
+            "enabled": true,
+            "storageUri": "[reference(variables('diagStorageAccountName'), '2021-02-01').primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]",
+        "[resourceId('Microsoft.Compute/disks', format('{0}_Datadisk', parameters('vmName')))]",
+        "[resourceId('Microsoft.Compute/disks', format('{0}_OSdisk', parameters('vmName')))]"
+      ]
     }
   ]
 }

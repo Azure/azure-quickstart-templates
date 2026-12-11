@@ -218,9 +218,12 @@ equivalence:
   `copy` loop names) are unambiguously resolved to full resource IDs.
 - Valid 4-part original `contentVersion` values are accepted against Bicep's
   `1.0.0.0`.
-- Resource `condition`, non-nested resource `copy`, and extension `scope` are
-  evaluated and checked for completeness; cover both `true`/`false` branches
-  and multiple loop counts in `cases.json`.
+- Resource `condition`, non-nested resource `copy`, extension `scope`, and
+  inline `Microsoft.Resources/deployments` (including Bicep `module`
+  deployments) are evaluated and checked for completeness; cover both
+  `true`/`false` branches and multiple loop counts in `cases.json`. Linked
+  external (`templateLink`) nested deployments and `copy` loops on nested
+  deployments remain blockers.
 - Residual runtime-only ARM expressions (`reference`, `list*`, `environment`,
   `utcNow`, `newGuid`) wrapped only in pure combinators are canonicalized (for
   example `format` vs. `concat`, or zero-argument `true()` and `false()` vs. Boolean

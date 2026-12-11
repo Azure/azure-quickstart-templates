@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: app-service-certificate-wildcard
 languages:
+- bicep
 - json
 ---
 # Create and assign a wildcard App Service Certificate
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/app-service-certificate-wildcard/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/app-service-certificate-wildcard/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.web/app-service-certificate-wildcard/PublicDeployment.svg)

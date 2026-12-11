@@ -1,33 +1,40 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "17944605792854318747"
+    }
+  },
   "parameters": {
     "baseResourceName": {
       "type": "string",
+      "maxLength": 15,
       "metadata": {
         "description": "Name of the resource"
-      },
-      "maxLength": 15
+      }
     },
     "appSettingName": {
       "type": "string",
+      "maxLength": 24,
       "metadata": {
         "description": "Name of the app setting"
-      },
-      "maxLength": 24
+      }
     },
     "environments": {
+      "type": "array",
       "defaultValue": [
         "Dev",
         "QA",
         "UAT",
         "Preview"
       ],
-      "type": "array",
+      "maxLength": 19,
       "metadata": {
         "description": "Array with the names for the environment slots"
-      },
-      "maxLength": 19
+      }
     },
     "location": {
       "type": "string",
@@ -39,18 +46,17 @@
   },
   "variables": {
     "standardPlanMaxAdditionalSlots": 4,
-    "webAppPortalName": "[concat(parameters('baseResourceName'), 'Portal')]",
-    "appServicePlanName": "[concat('AppServicePlan-', parameters('baseResourceName'))]",
-    "stickyAppSettingName": "[concat(parameters('appSettingName'), '-sticky')]"
+    "webAppPortalName": "[format('{0}Portal', parameters('baseResourceName'))]",
+    "appServicePlanName": "[format('AppServicePlan-{0}', parameters('baseResourceName'))]",
+    "stickyAppSettingName": "[format('{0}-sticky', parameters('appSettingName'))]"
   },
   "resources": [
     {
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.Web/serverfarms",
-      "kind": "app",
+      "apiVersion": "2020-06-01",
       "name": "[variables('appServicePlanName')]",
+      "kind": "app",
       "location": "[parameters('location')]",
-      "comments": "This app service plan is used for the web app and slots.",
       "tags": {
         "displayName": "AppServicePlan"
       },
@@ -60,12 +66,11 @@
       }
     },
     {
-      "apiVersion": "2020-06-01",
       "type": "Microsoft.Web/sites",
-      "kind": "app",
+      "apiVersion": "2020-06-01",
       "name": "[variables('webAppPortalName')]",
+      "kind": "app",
       "location": "[parameters('location')]",
-      "comments": "This is the web app, also the default 'nameless' slot.",
       "tags": {
         "displayName": "WebApp"
       },
@@ -89,12 +94,15 @@
       ]
     },
     {
-      "apiVersion": "2020-06-01",
+      "copy": {
+        "name": "webAppPortalName_environments",
+        "count": "[length(parameters('environments'))]"
+      },
       "type": "Microsoft.Web/sites/slots",
-      "name": "[concat(variables('webAppPortalName'), '/', parameters('environments')[copyIndex()])]",
+      "apiVersion": "2020-06-01",
+      "name": "[format('{0}/{1}', variables('webAppPortalName'), parameters('environments')[copyIndex()])]",
       "kind": "app",
       "location": "[parameters('location')]",
-      "comments": "This specifies the web app slots.",
       "tags": {
         "displayName": "WebAppSlots"
       },
@@ -102,26 +110,21 @@
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('appServicePlanName'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Web/Sites', variables('webAppPortalName'))]"
-      ],
-      "copy": {
-        "name": "webPortalSlot",
-        "count": "[length(parameters('environments'))]"
-      }
+        "[resourceId('Microsoft.Web/sites', variables('webAppPortalName'))]"
+      ]
     },
     {
-      "apiVersion": "2020-06-01",
-      "name": "[concat(variables('webAppPortalName'), '/slotconfignames')]",
       "type": "Microsoft.Web/sites/config",
-      "comments": "This specifies the sticky (slot setting) application settings.",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/Sites', variables('webAppPortalName'))]"
-      ],
+      "apiVersion": "2020-06-01",
+      "name": "[format('{0}/{1}', variables('webAppPortalName'), 'slotconfignames')]",
       "properties": {
         "appSettingNames": [
           "[variables('stickyAppSettingName')]"
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webAppPortalName'))]"
+      ]
     }
   ]
 }

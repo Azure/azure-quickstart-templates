@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "11990825066904132401"
+    }
+  },
   "parameters": {
     "clusterName": {
       "type": "string",
@@ -44,7 +51,7 @@
         "description": "Location for all resources."
       }
     },
-      "HeadNodeVirtualMachineSize": {
+    "HeadNodeVirtualMachineSize": {
       "type": "string",
       "defaultValue": "Standard_E8_v3",
       "allowedValues": [
@@ -87,19 +94,19 @@
       "type": "Standard_LRS"
     },
     "vNet": {
-      "name": "[concat(parameters('clusterName'),'-vnet')]",
+      "name": "[format('{0}-vnet', parameters('clusterName'))]",
       "addressSpacePrefix": "10.0.0.0/16",
       "subnetName": "subnet1",
       "subnetPrefix": "10.0.0.0/24",
-      "id": "[resourceId('Microsoft.Network/virtualNetworks', concat(parameters('clusterName'),'-vnet'))]",
-      "subnet": "[resourceId('Microsoft.Network/virtualNetworks/subnets', concat(parameters('clusterName'),'-vnet'), 'subnet1')]"
+      "id": "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('clusterName')))]",
+      "subnet": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('{0}-vnet', parameters('clusterName')), 'subnet1')]"
     }
   },
   "resources": [
     {
       "type": "Microsoft.Network/virtualNetworks",
-      "name": "[variables('vNet').name]",
       "apiVersion": "2020-05-01",
+      "name": "[variables('vNet').name]",
       "location": "[parameters('location')]",
       "properties": {
         "addressSpace": {
@@ -119,9 +126,9 @@
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2019-06-01",
       "name": "[variables('defaultStorageAccount').name]",
       "location": "[parameters('location')]",
-      "apiVersion": "2019-06-01",
       "sku": {
         "name": "[variables('defaultStorageAccount').type]"
       },
@@ -130,13 +137,9 @@
     },
     {
       "type": "Microsoft.HDInsight/clusters",
+      "apiVersion": "2018-06-01-preview",
       "name": "[parameters('clusterName')]",
       "location": "[parameters('location')]",
-      "apiVersion": "2018-06-01-preview",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('defaultStorageAccount').name)]",
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('vNet').name)]"
-      ],
       "properties": {
         "clusterVersion": "4.0",
         "osType": "Linux",
@@ -154,7 +157,7 @@
         "storageProfile": {
           "storageaccounts": [
             {
-              "name": "[replace(replace(reference(resourceId('Microsoft.Storage/storageAccounts', variables('defaultStorageAccount').name), '2019-06-01').primaryEndpoints.blob,'https://',''),'/','')]",
+              "name": "[replace(replace(reference(resourceId('Microsoft.Storage/storageAccounts', variables('defaultStorageAccount').name), '2019-06-01').primaryEndpoints.blob, 'https://', ''), '/', '')]",
               "isDefault": true,
               "container": "[parameters('clusterName')]",
               "key": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('defaultStorageAccount').name), '2019-06-01').keys[0].value]"
@@ -199,17 +202,21 @@
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('defaultStorageAccount').name)]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vNet').name)]"
+      ]
     }
   ],
   "outputs": {
     "vnet": {
       "type": "object",
-      "value": "[reference(resourceId('Microsoft.Network/virtualNetworks',variables('vNet').name))]"
+      "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', variables('vNet').name))]"
     },
     "cluster": {
       "type": "object",
-      "value": "[reference(resourceId('Microsoft.HDInsight/clusters',parameters('clusterName')))]"
+      "value": "[reference(resourceId('Microsoft.HDInsight/clusters', parameters('clusterName')))]"
     }
   }
 }

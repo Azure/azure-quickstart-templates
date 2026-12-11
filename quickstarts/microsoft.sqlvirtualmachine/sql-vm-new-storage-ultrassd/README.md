@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: sql-vm-new-storage-ultrassd
 languages:
+- bicep
 - json
 ---
 # SQL VM Performance Optimized Storage Settings on UltraSSD
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.sqlvirtualmachine/sql-vm-new-storage-ultrassd/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.sqlvirtualmachine/sql-vm-new-storage-ultrassd/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.sqlvirtualmachine/sql-vm-new-storage-ultrassd/PublicDeployment.svg)
