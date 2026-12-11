@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: create-cluster-3Nodes-Switchless-SingleLink
 languages:
+- bicep
 - json
 ---
 # creates an Azure Stack HCI 23H2 cluster in Switchless-SingleLink networking mode
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.azurestackhci/create-cluster-3Nodes-Switchless-SingleLink-2411.3/BicepVersion.svg)
 
 This template allows you to create an Azure Stack HCI cluster using version 23H2. First you deploy the template in validate mode which does confirm the parameters at the device. Once passed you re-deploy the template with mode set to deploy.
 

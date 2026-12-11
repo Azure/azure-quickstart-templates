@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: create-cluster-san-iscsi
 languages:
+- bicep
 - json
 ---
 # Create an Azure Local cluster with iSCSI SAN storage
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.azurestackhci/create-cluster-san-iscsi/BicepVersion.svg)
 
 This template allows you to create an Azure Local cluster with external iSCSI SAN storage. First, deploy the template with `deploymentMode` set to `Validate` to validate the configuration on the devices. Once validation passes, redeploy the template with `deploymentMode` set to `Deploy`.
 

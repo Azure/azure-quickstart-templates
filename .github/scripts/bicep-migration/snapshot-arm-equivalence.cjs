@@ -7,6 +7,7 @@ const { createBicepRpcClient } = require('./bicep-rpc-client.cjs');
 const { canonicalizeRuntimeExpression, collectEscapedLiterals } = require('./arm-expression-utils.cjs');
 
 const DEPENDENCIES_OUTPUT = '__migrationDependencies';
+const DEPLOYMENTS_OUTPUT = '__migrationDeployments';
 const MIGRATION_VAR_PREFIX = '__migrationDeps_';
 
 function parseExactJson(text) {
@@ -18,9 +19,20 @@ function parseExactJson(text) {
   });
 }
 
+function isResourceObject(resources) {
+  return resources !== null && typeof resources === 'object' && !Array.isArray(resources);
+}
+
+function resourceEntries(resources) {
+  if (Array.isArray(resources)) return resources.map(resource => [null, resource]);
+  if (isResourceObject(resources)) return Object.entries(resources);
+  return [];
+}
+
 function collectDeclaredCopyNames(resources, found = new Set()) {
-  for (const resource of resources ?? []) {
+  for (const [symbolName, resource] of resourceEntries(resources)) {
     if (typeof resource?.copy?.name === 'string') found.add(resource.copy.name);
+    if (symbolName && 'copy' in (resource ?? {})) found.add(symbolName);
     collectDeclaredCopyNames(resource?.resources, found);
   }
   return found;
@@ -35,8 +47,11 @@ function qualifyCopyIndex(value, copyName) {
 }
 
 function addDependencyProof(template) {
-  assert.ok(Array.isArray(template.resources), 'Snapshot proof requires an ARM resource array.');
+  const symbolic = isResourceObject(template.resources);
+  assert.ok(Array.isArray(template.resources) || (symbolic && template.languageVersion === '2.0'),
+    'Snapshot proof requires an ARM resource array or a languageVersion 2.0 symbolic resources object.');
   assert.ok(!template.outputs?.[DEPENDENCIES_OUTPUT], 'Reserved migration output already exists.');
+  assert.ok(!template.outputs?.[DEPLOYMENTS_OUTPUT], 'Reserved migration output already exists.');
   for (const name of Object.keys(template.variables ?? {})) {
     assert.ok(!name.startsWith(MIGRATION_VAR_PREFIX), `Reserved migration variable already exists: ${name}`);
   }
@@ -53,25 +68,47 @@ function addDependencyProof(template) {
     if (parentCondition === true) return ownCondition;
     return `[and(${expression(parentCondition)}, ${expression(ownCondition)})]`;
   };
-  const buildEntry = (type, name, condition, scope, copyName, rawDependsOn) => ({
+  const buildEntry = (type, name, condition, scope, copyName, symbolName, rawDependsOn) => ({
     type,
     name,
     condition,
     scope: scope ?? null,
     copyName: copyName ?? null,
+    symbolName: symbolName ?? null,
     dependsOn: condition === true
       ? rawDependsOn
       : `[if(${expression(condition)}, createArray(${rawDependsOn.map(expression).join(', ')}), createArray())]`
   });
 
   const staticDependencies = [];
+  const staticDeployments = [];
   const copyVariables = {};
   const copyExpressions = [];
   let copyCounter = 0;
 
-  function visit(resource, parent) {
-    assert.notEqual(resource.type.toLowerCase(), 'microsoft.resources/deployments',
-      'Snapshot proof does not support nested deployments.');
+  function visit(resource, parent, symbolName = null) {
+    if (resource.existing === true) return;
+    if (resource.type.toLowerCase() === 'microsoft.resources/deployments') {
+      assert.ok(!parent, 'Snapshot proof does not support deployments nested inside other resources.');
+      assert.ok(!('copy' in resource), 'Snapshot proof does not support copy loops on nested deployments.');
+      assert.ok(resource.properties?.template && typeof resource.properties.template === 'object' &&
+        !resource.properties?.templateLink,
+        'Snapshot proof only supports inline nested deployments (not linked templateLink deployments).');
+      const condition = combineConditions(true, resource.condition);
+      const rawDependsOn = resource.dependsOn ?? [];
+      staticDeployments.push({
+        type: 'Microsoft.Resources/deployments',
+        name: resource.name,
+        symbolName: symbolName ?? null,
+        condition,
+        resourceGroup: resource.resourceGroup ?? null,
+        subscriptionId: resource.subscriptionId ?? null,
+        dependsOn: condition === true
+          ? rawDependsOn
+          : `[if(${expression(condition)}, createArray(${rawDependsOn.map(expression).join(', ')}), createArray())]`
+      });
+      return;
+    }
     const type = parent ? `${parent.type}/${resource.type}` : resource.type;
     const name = parent
       ? `[concat(${expression(parent.name)}, '/', ${expression(resource.name)})]`
@@ -92,11 +129,11 @@ function addDependencyProof(template) {
         copy: [{
           name: copyName,
           count: resource.copy.count,
-          input: buildEntry(type, q(name), q(condition), q(scope), copyName, rawDependsOn.map(q))
+          input: buildEntry(type, q(name), q(condition), q(scope), copyName, symbolName, rawDependsOn.map(q))
         }]
       };
       copyExpressions.push(`variables('${varName}')['${copyName.replaceAll("'", "''")}']`);
-      for (const child of resource.resources ?? []) {
+      for (const [, child] of resourceEntries(resource.resources)) {
         assert.ok(!('copy' in child), 'Snapshot proof does not support nested resource copy loops.');
         const childType = `${type}/${child.type}`;
         const childName = `[concat(${expression(name)}, '/', ${expression(child.name)})]`;
@@ -107,7 +144,7 @@ function addDependencyProof(template) {
           copy: [{
             name: copyName,
             count: resource.copy.count,
-            input: buildEntry(childType, q(childName), q(childCond), q(childScope), copyName, (child.dependsOn ?? []).map(q))
+            input: buildEntry(childType, q(childName), q(childCond), q(childScope), copyName, null, (child.dependsOn ?? []).map(q))
           }]
         };
         copyExpressions.push(`variables('${childVar}')['${copyName.replaceAll("'", "''")}']`);
@@ -115,20 +152,25 @@ function addDependencyProof(template) {
       return;
     }
 
-    staticDependencies.push(buildEntry(type, name, condition, scope, null, rawDependsOn));
-    for (const child of resource.resources ?? []) {
-      visit(child, { type, name, condition, scope, copy: null });
+    staticDependencies.push(buildEntry(type, name, condition, scope, null, symbolName, rawDependsOn));
+    for (const [childSym, child] of resourceEntries(resource.resources)) {
+      visit(child, { type, name, condition, scope, copy: null }, childSym);
     }
   }
 
-  for (const resource of template.resources) visit(resource, null);
+  for (const [sym, resource] of resourceEntries(template.resources)) visit(resource, null, sym);
+
+  const extraOutputs = staticDeployments.length > 0
+    ? { [DEPLOYMENTS_OUTPUT]: { type: 'array', value: staticDeployments } }
+    : {};
 
   if (copyExpressions.length === 0) {
     return {
       ...template,
       outputs: {
         ...template.outputs,
-        [DEPENDENCIES_OUTPUT]: { type: 'array', value: staticDependencies }
+        [DEPENDENCIES_OUTPUT]: { type: 'array', value: staticDependencies },
+        ...extraOutputs
       }
     };
   }
@@ -150,7 +192,8 @@ function addDependencyProof(template) {
     variables,
     outputs: {
       ...template.outputs,
-      [DEPENDENCIES_OUTPUT]: { type: 'array', value }
+      [DEPENDENCIES_OUTPUT]: { type: 'array', value },
+      ...extraOutputs
     }
   };
 }
@@ -204,20 +247,33 @@ function normalizeSnapshotValueDeep(value, escapedLiterals = new Set()) {
   return value;
 }
 
+const RESOURCE_GROUP_SCHEMAS = [
+  'https://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#',
+  'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
+];
+const SUBSCRIPTION_SCHEMAS = [
+  'https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#'
+];
+
+function isSubscriptionTemplate(template) {
+  return SUBSCRIPTION_SCHEMAS.includes(template.$schema);
+}
+
 function assertComparableContracts(original, compiled) {
-  const resourceGroupSchemas = [
-    'https://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#',
-    'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
-  ];
   const supportedFields = new Set([
-    '$schema', 'contentVersion', 'metadata', 'parameters', 'functions', 'variables', 'resources', 'outputs'
+    '$schema', 'languageVersion', 'contentVersion', 'metadata', 'parameters', 'functions', 'variables', 'resources', 'outputs'
   ]);
   for (const template of [original, compiled]) {
-    assert.ok(resourceGroupSchemas.includes(template.$schema), 'Unsupported deployment scope/schema.');
+    assert.ok(RESOURCE_GROUP_SCHEMAS.includes(template.$schema) || SUBSCRIPTION_SCHEMAS.includes(template.$schema),
+      'Unsupported deployment scope/schema.');
+    assert.ok(template.languageVersion === undefined || template.languageVersion === '2.0',
+      `Unsupported languageVersion: ${template.languageVersion}`);
     for (const key of Object.keys(template)) {
       assert.ok(supportedFields.has(key), `Unsupported top-level template field: ${key}`);
     }
   }
+  assert.equal(isSubscriptionTemplate(original), isSubscriptionTemplate(compiled),
+    'Original and compiled deployment scopes differ.');
   assertEquivalentTemplates(JSON.stringify(original.metadata ? { metadata: original.metadata } : {}),
     JSON.stringify(compiled.metadata ? { metadata: compiled.metadata } : {}));
   const normalizeParameters = (parameters = {}) => Object.fromEntries(
@@ -328,7 +384,14 @@ function resolveDependencyTarget(entry, resources, declaredCopyNames = new Set()
     ? relativeProbe.slice('/providers/'.length)
     : null;
 
+  if (declaredCopyNames.has(entry)) {
+    return [...new Set(resources
+      .filter(resource => resource.copyName === entry || resource.symbolName === entry)
+      .map(resource => resource.id))];
+  }
+
   const tiers = [
+    resource => resource.symbolName !== null && resource.symbolName === entry,
     resource => normalizedRelative !== null && resource.relativeId === normalizedRelative,
     resource => {
       const prefix = `${resource.lowerType}/`;
@@ -348,10 +411,6 @@ function resolveDependencyTarget(entry, resources, declaredCopyNames = new Set()
     }
   }
 
-  if (declaredCopyNames.has(entry)) {
-    return [...new Set(resources.filter(resource => resource.copyName === entry).map(resource => resource.id))];
-  }
-
   throw new Error(`Unresolved dependsOn shorthand "${entry}" does not match any resource in the template.`);
 }
 
@@ -366,35 +425,75 @@ function activeDependenciesFromSnapshot(snapshot) {
   });
 }
 
+function activeDeploymentsFromSnapshot(snapshot) {
+  const deployments = snapshot.outputs?.[DEPLOYMENTS_OUTPUT];
+  if (deployments === undefined) return [];
+  assert.ok(Array.isArray(deployments), 'Snapshot has no nested deployment proof output array.');
+  return deployments.filter(entry => {
+    if (entry.condition === undefined) return true;
+    assert.equal(typeof entry.condition, 'boolean',
+      `Deployment condition for ${entry.name} did not evaluate to a boolean.`);
+    return entry.condition;
+  });
+}
+
 function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
   const escapedLiterals = options.escapedLiterals ?? new Set();
   const declaredCopyNames = options.declaredCopyNames ?? new Set();
   const result = normalizeSnapshotValueDeep(structuredClone(snapshot), escapedLiterals);
   const activeDeps = activeDependenciesFromSnapshot(result);
+  const activeDeployments = activeDeploymentsFromSnapshot(result);
+  const sub = context?.subscriptionId ?? '00000000-0000-0000-0000-000000000000';
+  const rg = context?.resourceGroup ?? null;
   const copyNameByKey = new Map();
+  const symbolNameByKey = new Map();
   for (const dep of activeDeps) {
-    if (dep.copyName) {
-      copyNameByKey.set(`${dep.type.toLowerCase()}|${dep.name}`, dep.copyName);
-    }
+    const key = `${dep.type.toLowerCase()}|${dep.name}`;
+    if (dep.copyName) copyNameByKey.set(key, dep.copyName);
+    if (dep.symbolName) symbolNameByKey.set(key, dep.symbolName);
   }
-  const declaredResources = result.predictedResources.map(resource => {
-    const lowerType = resource.type.toLowerCase();
-    resource.type = lowerType;
-    const providersIndex = resource.id.indexOf('/providers/');
-    return {
-      id: resource.id,
-      lowerType,
-      name: resource.name,
-      leafName: resource.name.split('/').at(-1),
-      relativeId: providersIndex >= 0 ? resource.id.slice(providersIndex + '/providers/'.length) : null,
-      copyName: copyNameByKey.get(`${lowerType}|${resource.name}`) ?? null
-    };
-  });
+  const declaredResources = [
+    ...result.predictedResources.map(resource => {
+      const lowerType = resource.type.toLowerCase();
+      resource.type = lowerType;
+      const providersIndex = resource.id.indexOf('/providers/');
+      const key = `${lowerType}|${resource.name}`;
+      return {
+        id: resource.id,
+        lowerType,
+        name: resource.name,
+        leafName: resource.name.split('/').at(-1),
+        relativeId: providersIndex >= 0 ? resource.id.slice(providersIndex + '/providers/'.length) : null,
+        copyName: copyNameByKey.get(key) ?? null,
+        symbolName: symbolNameByKey.get(key) ?? null
+      };
+    }),
+    ...(result.outputs?.[DEPLOYMENTS_OUTPUT] ?? []).map(dep => {
+      const targetSub = dep.subscriptionId || sub;
+      const targetRg = dep.resourceGroup || rg;
+      const lowerType = 'microsoft.resources/deployments';
+      const id = targetRg
+        ? `/subscriptions/${targetSub}/resourceGroups/${targetRg}/providers/${lowerType}/${dep.name}`
+        : `/subscriptions/${targetSub}/providers/${lowerType}/${dep.name}`;
+      return {
+        id,
+        lowerType,
+        name: dep.name,
+        leafName: dep.name,
+        relativeId: `${lowerType}/${dep.name}`,
+        copyName: null,
+        symbolName: dep.symbolName ?? null
+      };
+    })
+  ];
+  if (activeDeployments.length > 0) {
+    result.predictedResources.sort((a, b) => a.id.localeCompare(b.id));
+  }
   // Only the synthetic graph resolves ARM dependsOn shorthands, normalizes
   // resource scopes, and treats edge order as irrelevant. Resource data and
   // user outputs still require exact array order.
   result.outputs[DEPENDENCIES_OUTPUT] = activeDeps.map(resource => {
-    const { copyName, condition, scope, ...rest } = resource;
+    const { copyName, symbolName, condition, scope, ...rest } = resource;
     const normalized = {
       ...rest,
       type: resource.type.toLowerCase(),
@@ -406,7 +505,17 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
       normalized.scope = normalizeScopeValue(scope, context);
     }
     return normalized;
-  });
+  }).sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
+  if (result.outputs?.[DEPLOYMENTS_OUTPUT] !== undefined) {
+    result.outputs[DEPLOYMENTS_OUTPUT] = activeDeployments.map(dep => ({
+      name: dep.name,
+      resourceGroup: dep.resourceGroup ?? rg,
+      subscriptionId: dep.subscriptionId ?? sub,
+      dependsOn: dep.dependsOn
+        .flatMap(entry => resolveDependencyTarget(entry, declaredResources, declaredCopyNames))
+        .sort()
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  }
   return result;
 }
 
@@ -437,12 +546,14 @@ async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, ex
       const parameters = Object.entries(scenario.parameters)
         .map(([name, value]) => `param ${name} = ${toBicepValue(value)}`).join('\n');
       const context = scenario.context;
-      assert.ok(context.tenantId && context.subscriptionId && context.resourceGroup &&
+      const subscriptionScope = isSubscriptionTemplate(original);
+      assert.ok(context.tenantId && context.subscriptionId &&
+        (subscriptionScope || context.resourceGroup) &&
         context.location && context.deploymentName, 'Explicit simulated context is required.');
       const metadata = {
         tenantId: context.tenantId,
         subscriptionId: context.subscriptionId,
-        resourceGroup: context.resourceGroup,
+        ...(subscriptionScope ? {} : { resourceGroup: context.resourceGroup }),
         location: context.location,
         deploymentName: context.deploymentName
       };
@@ -466,8 +577,14 @@ async function runSnapshotCases(originalPath, compiledPath, casesPath, bicep, ex
         assertFullyEvaluated(snapshot, { escapedLiterals });
         assert.ok(Array.isArray(snapshot.predictedResources), 'Snapshot has no predicted resource list.');
         const activeDeps = activeDependenciesFromSnapshot(snapshot);
-        assert.equal(snapshot.predictedResources.length, activeDeps.length,
-          'Snapshot omitted resources; partial prediction cannot prove equivalence.');
+        const activeDeployments = activeDeploymentsFromSnapshot(snapshot);
+        if (activeDeployments.length === 0) {
+          assert.equal(snapshot.predictedResources.length, activeDeps.length,
+            'Snapshot omitted resources; partial prediction cannot prove equivalence.');
+        } else {
+          assert.ok(snapshot.predictedResources.length >= activeDeps.length,
+            'Snapshot omitted root resources when expanding nested deployments.');
+        }
         evaluated[label] = snapshot;
       }
       assertEquivalentTemplates(

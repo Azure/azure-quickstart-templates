@@ -18,7 +18,8 @@ const eligible = samples.filter(sample => {
   ]);
   const changed = files.filter(file => file.path.startsWith(`${sample}/`));
   return changed.some(file => file.path === `${sample}/azuredeploy.json` && file.status === 'M') &&
-    changed.every(file => allowed.get(file.path) === file.status);
+    changed.every(file => allowed.get(file.path) === file.status ||
+      (file.status === 'A' && file.path.endsWith('.bicep')));
 });
 
 console.log(JSON.stringify(eligible));
