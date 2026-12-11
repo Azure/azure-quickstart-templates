@@ -322,3 +322,115 @@ output sshCommand string = 'ssh \${adminUsername}@\${pip.properties.dnsSettings.
     /differs from the original ARM template/
   );
 });
+
+test('native snapshot: inline nested deployment vs Bicep module (cross-RG + dependsOn + negative guard)', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tier2-nested-deployment-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const original = {
+    $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+    contentVersion: '1.0.0.0',
+    parameters: {
+      targetRg: { type: 'string' },
+      storageName: { type: 'string' },
+      pipName: { type: 'string' }
+    },
+    resources: [
+      {
+        type: 'Microsoft.Resources/deployments',
+        apiVersion: '2020-06-01',
+        name: 'deployStorage',
+        resourceGroup: "[parameters('targetRg')]",
+        properties: {
+          mode: 'Incremental',
+          template: {
+            $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+            contentVersion: '1.0.0.0',
+            resources: [
+              {
+                type: 'Microsoft.Storage/storageAccounts',
+                apiVersion: '2023-05-01',
+                name: "[parameters('storageName')]",
+                location: 'eastus',
+                sku: { name: 'Standard_LRS' },
+                kind: 'StorageV2',
+                properties: {}
+              }
+            ]
+          }
+        }
+      },
+      {
+        type: 'Microsoft.Network/publicIPAddresses',
+        apiVersion: '2023-05-01',
+        name: "[parameters('pipName')]",
+        location: 'eastus',
+        dependsOn: ['deployStorage'],
+        properties: { publicIPAllocationMethod: 'Static' }
+      }
+    ]
+  };
+
+  fs.writeFileSync(path.join(dir, 'storage.bicep'), `
+param storageName string
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageName
+  location: 'eastus'
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+  properties: {}
+}
+`);
+
+  const mainBicep = path.join(dir, 'main.bicep');
+  fs.writeFileSync(mainBicep, `
+param targetRg string
+param storageName string
+param pipName string
+
+module deployStorage './storage.bicep' = {
+  name: 'deployStorage'
+  scope: resourceGroup(targetRg)
+  params: {
+    storageName: storageName
+  }
+}
+
+resource pip 'Microsoft.Network/publicIPAddresses@2023-05-01' = {
+  name: pipName
+  location: 'eastus'
+  dependsOn: [
+    deployStorage
+  ]
+  properties: { publicIPAllocationMethod: 'Static' }
+}
+`);
+
+  const origPath = path.join(dir, 'original.json');
+  const compPath = path.join(dir, 'compiled.json');
+  fs.writeFileSync(origPath, JSON.stringify(original));
+  execFileSync(bicep, ['build', mainBicep, '--outfile', compPath], { stdio: 'pipe' });
+
+  const casesPath = path.join(dir, 'cases.json');
+  fs.writeFileSync(casesPath, JSON.stringify({
+    cases: [
+      { name: 'case-1', parameters: { targetRg: 'other-rg-1', storageName: 'migsa1', pipName: 'pip1' }, context: ctx1 },
+      { name: 'case-2', parameters: { targetRg: 'other-rg-2', storageName: 'migsa2', pipName: 'pip2' }, context: ctx1 },
+      { name: 'case-3', parameters: { targetRg: 'other-rg-3', storageName: 'migsa3', pipName: 'pip3' }, context: ctx2 }
+    ]
+  }));
+
+  await runSnapshotCases(origPath, compPath, casesPath, bicep);
+
+  // Negative: mutating inner resource property inside nested deployment must fail
+  const mutated = JSON.parse(fs.readFileSync(compPath, 'utf8'));
+  const dep = mutated.resources.find(r => r.type === 'Microsoft.Resources/deployments');
+  dep.properties.template.resources[0].sku.name = 'Standard_GRS';
+  const mutatedPath = path.join(dir, 'mutated.json');
+  fs.writeFileSync(mutatedPath, JSON.stringify(mutated));
+  await assert.rejects(
+    runSnapshotCases(origPath, mutatedPath, casesPath, bicep),
+    /differs from the original ARM template/
+  );
+});
