@@ -1,11 +1,18 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "8286086659310294711"
+    }
+  },
   "parameters": {
     "webAppSvcPlanName": {
       "type": "string",
-      "minLength": 1,
       "defaultValue": "AppSvcPlan",
+      "minLength": 1,
       "metadata": {
         "description": "Name of AppSvc Plan."
       }
@@ -19,12 +26,12 @@
     },
     "webAppSvcPlanWorkerSize": {
       "type": "string",
+      "defaultValue": "0",
       "allowedValues": [
         "0",
         "1",
         "2"
       ],
-      "defaultValue": "0",
       "metadata": {
         "description": "Size of AppSvc Worker."
       }
@@ -64,15 +71,15 @@
     }
   },
   "variables": {
-    "packageURI": "[uri(parameters('DeployPackageURI'), concat(parameters('SasToken')))]",
-    "storageAccountId": "[concat(resourceGroup().id,'/providers/Microsoft.Storage/storageAccounts/', parameters('storageAccountName'))]"
+    "packageURI": "[uri(parameters('deployPackageUri'), concat(parameters('sasToken')))]",
+    "storageAccountId": "[format('{0}/providers/Microsoft.Storage/storageAccounts/{1}', resourceGroup().id, parameters('storageAccountName'))]"
   },
   "resources": [
     {
-      "name": "[parameters('WebAppSvcPlanName')]",
       "type": "Microsoft.Web/serverfarms",
-      "location": "[parameters('location')]",
       "apiVersion": "2020-12-01",
+      "name": "[parameters('webAppSvcPlanName')]",
+      "location": "[parameters('location')]",
       "tags": {
         "displayName": "AppSvcPlan"
       },
@@ -80,82 +87,80 @@
         "name": "[parameters('webAppSvcPlanSku')]"
       },
       "properties": {
-        "name": "[parameters('WebAppSvcPlanName')]",
-        "workerSize": "[parameters('WebAppSvcPlanWorkerSize')]",
+        "name": "[parameters('webAppSvcPlanName')]",
+        "workerSize": "[parameters('webAppSvcPlanWorkerSize')]",
         "numberOfWorkers": 1
       }
     },
     {
-      "name": "[parameters('WebAppName')]",
       "type": "Microsoft.Web/sites",
-      "location": "[parameters('location')]",
       "apiVersion": "2020-12-01",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/serverfarms/', parameters('WebAppSvcPlanName'))]"
-      ],
+      "name": "[parameters('webAppName')]",
+      "location": "[parameters('location')]",
       "tags": {
-        "[concat('hidden-related:', resourceGroup().id, '/providers/Microsoft.Web/serverfarms/', parameters('WebAppSvcPlanName'))]": "Resource",
+        "[format('hidden-related:{0}/providers/Microsoft.Web/serverfarms/{1}', resourceGroup().id, parameters('webAppSvcPlanName'))]": "Resource",
         "displayName": "WebApp"
       },
       "properties": {
-        "name": "[parameters('WebAppName')]",
-        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms/', parameters('WebAppSvcPlanName'))]"
+        "name": "[parameters('webAppName')]",
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', parameters('webAppSvcPlanName'))]"
       },
-      "resources": [
-        {
-          "apiVersion": "2020-12-01",
-          "name": "web",
-          "type": "config",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/sites/', parameters('WebAppName'))]"
-          ],
-          "tags": {
-            "displayName": "WebAppConfig"
-          },
-          "properties": {
-            "phpVersion": "5.6",
-            "netFrameworkVersion": "v4.6",
-            "use32BitWorkerProcess": false,
-            "webSocketsEnabled": true,
-            "alwaysOn": false,
-            "remoteDebuggingEnabled": true,
-            "remoteDebuggingVersion": "VS2017"
-          }
-        },
-        {
-          "name": "MSDeploy",
-          "type": "extensions",
-          "location": "[parameters('location')]",
-          "apiVersion": "2020-12-01",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/sites/', parameters('WebAppName'))]",
-            "[resourceId('Microsoft.Web/sites/config',parameters('webAppName'), 'web')]"
-          ],
-          "tags": {
-            "displayName": "WebAppMSDeploy"
-          },
-          "properties": {
-            "packageUri": "[variables('packageURI')]"
-          }
-        },
-        {
-          "name": "connectionstrings",
-          "type": "config",
-          "apiVersion": "2020-12-01",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/sites/', parameters('WebAppName'))]",
-            "[resourceId('Microsoft.Web/sites/extensions', parameters('WebAppName'), 'MSDeploy')]"
-          ],
-          "tags": {
-            "displayName": "WebAppConnectionStrings"
-          },
-          "properties": {
-            "BlobConnection": {
-              "value": "[concat('DefaultEndpointsProtocol=https;AccountName=',parameters('storageAccountName'),';AccountKey=',concat(listKeys(variables('storageAccountId'),'2015-05-01-preview').key1))]",
-              "type": "Custom"
-            }
-          }
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', parameters('webAppSvcPlanName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "apiVersion": "2020-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'web')]",
+      "tags": {
+        "displayName": "WebAppConfig"
+      },
+      "properties": {
+        "phpVersion": "5.6",
+        "netFrameworkVersion": "v4.6",
+        "use32BitWorkerProcess": false,
+        "webSocketsEnabled": true,
+        "alwaysOn": false,
+        "remoteDebuggingEnabled": true,
+        "remoteDebuggingVersion": "VS2017"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/extensions",
+      "apiVersion": "2020-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'MSDeploy')]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "displayName": "WebAppMSDeploy"
+      },
+      "properties": {
+        "packageUri": "[variables('packageURI')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
+        "[resourceId('Microsoft.Web/sites/config', parameters('webAppName'), 'web')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "apiVersion": "2020-12-01",
+      "name": "[format('{0}/{1}', parameters('webAppName'), 'connectionstrings')]",
+      "tags": {
+        "displayName": "WebAppConnectionStrings"
+      },
+      "properties": {
+        "BlobConnection": {
+          "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};AccountKey={1}', parameters('storageAccountName'), listKeys(variables('storageAccountId'), '2015-05-01-preview').key1)]",
+          "type": "Custom"
         }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
+        "[resourceId('Microsoft.Web/sites/extensions', parameters('webAppName'), 'MSDeploy')]"
       ]
     }
   ]

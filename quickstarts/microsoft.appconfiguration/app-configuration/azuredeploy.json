@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "16509127176906628282"
+    }
+  },
   "parameters": {
     "location": {
       "type": "string",
@@ -81,7 +88,7 @@
     {
       "type": "Microsoft.AppConfiguration/configurationStores/keyValues",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}${2}', parameters('configStoreName'), string(variables('windowsOSVersionParameters').key), string(variables('windowsOSVersionParameters').label))]",
+      "name": "[format('{0}/{1}', parameters('configStoreName'), format('{0}${1}', string(variables('windowsOSVersionParameters').key), string(variables('windowsOSVersionParameters').label)))]",
       "properties": {
         "value": "[string(variables('windowsOSVersionParameters').value)]"
       },
@@ -92,7 +99,7 @@
     {
       "type": "Microsoft.AppConfiguration/configurationStores/keyValues",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}${2}', parameters('configStoreName'), string(variables('diskSizeGBParameters').key), string(variables('diskSizeGBParameters').label))]",
+      "name": "[format('{0}/{1}', parameters('configStoreName'), format('{0}${1}', string(variables('diskSizeGBParameters').key), string(variables('diskSizeGBParameters').label)))]",
       "properties": {
         "value": "[string(variables('diskSizeGBParameters').value)]"
       },
@@ -109,8 +116,7 @@
         "name": "Standard_LRS"
       },
       "kind": "Storage",
-      "properties": {
-      }
+      "properties": {}
     },
     {
       "type": "Microsoft.Network/publicIPAddresses",
@@ -150,10 +156,6 @@
       "apiVersion": "2023-11-01",
       "name": "[variables('nicName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses/', variables('publicIPAddressName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('virtualNetworkName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -161,7 +163,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',variables('publicIPAddressName'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]"
               },
               "subnet": {
                 "id": "[variables('subnetRef')]"
@@ -169,17 +171,17 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachines",
       "apiVersion": "2024-03-01",
       "name": "[variables('vmName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/', parameters('storageAccountName'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces/', variables('nicName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -193,7 +195,7 @@
           "imageReference": {
             "publisher": "MicrosoftWindowsServer",
             "offer": "WindowsServer",
-            "sku": "[reference(resourceId('Microsoft.AppConfiguration/configurationStores/keyValues', parameters('configStoreName'), format('{0}${1}',variables('windowsOSVersionParameters').key,variables('windowsOSVersionParameters').label)), '2024-05-01').value]",
+            "sku": "[reference(resourceId('Microsoft.AppConfiguration/configurationStores/keyValues', parameters('configStoreName'), format('{0}${1}', variables('windowsOSVersionParameters').key, variables('windowsOSVersionParameters').label)), '2024-05-01').value]",
             "version": "latest"
           },
           "osDisk": {
@@ -201,7 +203,7 @@
           },
           "dataDisks": [
             {
-              "diskSizeGB": "[reference(resourceId('Microsoft.AppConfiguration/configurationStores/keyValues', parameters('configStoreName'), format('{0}${1}',variables('diskSizeGBParameters').key,variables('diskSizeGBParameters').label)), '2024-05-01').value]",
+              "diskSizeGB": "[reference(resourceId('Microsoft.AppConfiguration/configurationStores/keyValues', parameters('configStoreName'), format('{0}${1}', variables('diskSizeGBParameters').key, variables('diskSizeGBParameters').label)), '2024-05-01').value]",
               "lun": 0,
               "createOption": "Empty"
             }
@@ -210,17 +212,21 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces',variables('nicName'))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
             }
           ]
         },
         "diagnosticsProfile": {
           "bootDiagnostics": {
             "enabled": true,
-            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts/', parameters('storageAccountName'))).primaryEndpoints.blob]"
+            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-01-01').primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+      ]
     }
   ],
   "outputs": {
