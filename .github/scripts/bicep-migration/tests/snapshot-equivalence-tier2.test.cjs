@@ -6,6 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 
 const {
+  canonicalizeParameterDefaultExpression,
   canonicalizeRuntimeExpression,
   collectEscapedLiterals
 } = require('../arm-expression-utils.cjs');
@@ -321,4 +322,94 @@ output sshCommand string = 'ssh \${adminUsername}@\${pip.properties.dnsSettings.
     runSnapshotCases(origPath, mutatedPath, casesPath, bicep),
     /differs from the original ARM template/
   );
+});
+
+test('canonicalizeParameterDefaultExpression normalizes function casing, whitespace, and format vs concat', () => {
+  assert.equal(
+    canonicalizeParameterDefaultExpression('[uniquestring(resourceGroup().id)]'),
+    canonicalizeParameterDefaultExpression('[uniqueString(resourceGroup().id)]')
+  );
+  assert.equal(
+    canonicalizeParameterDefaultExpression('[resourcegroup().name]'),
+    canonicalizeParameterDefaultExpression('[resourceGroup().name]')
+  );
+  assert.equal(
+    canonicalizeParameterDefaultExpression("[concat('sa',uniqueString(resourceGroup().id))]"),
+    canonicalizeParameterDefaultExpression("[format('sa{0}', uniqueString(resourceGroup().id))]")
+  );
+  // Literal defaults and string prefixes remain exact
+  assert.notEqual(
+    canonicalizeParameterDefaultExpression('Standard_LRS'),
+    canonicalizeParameterDefaultExpression('standard_lrs')
+  );
+  assert.notEqual(
+    canonicalizeParameterDefaultExpression("[concat('sa',uniqueString(resourceGroup().id))]"),
+    canonicalizeParameterDefaultExpression("[concat('SA', uniqueString(resourceGroup().id))]")
+  );
+});
+
+test('native snapshot: already-qualified nested child resource type/name matches compiled Bicep child', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tier2-qualified-child-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const original = {
+    $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+    contentVersion: '1.0.0.0',
+    parameters: {
+      namespaceName: { type: 'string', defaultValue: "[concat('ns',uniquestring(resourceGroup().id))]" },
+      ruleName: { type: 'string', defaultValue: 'rule1' }
+    },
+    resources: [
+      {
+        type: 'Microsoft.Relay/Namespaces',
+        apiVersion: '2017-04-01',
+        name: "[parameters('namespaceName')]",
+        location: 'eastus',
+        resources: [
+          {
+            type: 'Microsoft.Relay/namespaces/authorizationRules',
+            apiVersion: '2017-04-01',
+            name: "[concat(parameters('namespaceName'), '/', parameters('ruleName'))]",
+            dependsOn: ["[resourceId('Microsoft.Relay/namespaces', parameters('namespaceName'))]"],
+            properties: { rights: ['Listen'] }
+          }
+        ]
+      }
+    ]
+  };
+
+  const mainBicep = path.join(dir, 'main.bicep');
+  fs.writeFileSync(mainBicep, `
+param namespaceName string = 'ns\${uniqueString(resourceGroup().id)}'
+param ruleName string = 'rule1'
+
+resource ns 'Microsoft.Relay/Namespaces@2017-04-01' = {
+  name: namespaceName
+  location: 'eastus'
+}
+
+resource rule 'Microsoft.Relay/namespaces/authorizationRules@2017-04-01' = {
+  parent: ns
+  name: ruleName
+  properties: {
+    rights: ['Listen']
+  }
+}
+`);
+
+  const origPath = path.join(dir, 'original.json');
+  const compPath = path.join(dir, 'compiled.json');
+  fs.writeFileSync(origPath, JSON.stringify(original));
+  execFileSync(bicep, ['build', mainBicep, '--outfile', compPath], { stdio: 'pipe' });
+
+  const casesPath = path.join(dir, 'cases.json');
+  fs.writeFileSync(casesPath, JSON.stringify({
+    cases: [
+      { name: 'defaults-1', parameters: {}, context: ctx1 },
+      { name: 'override-1', parameters: { namespaceName: 'customns', ruleName: 'customrule' }, context: ctx1 },
+      { name: 'defaults-2', parameters: {}, context: ctx2 }
+    ]
+  }));
+
+  await runSnapshotCases(origPath, compPath, casesPath, bicep);
 });

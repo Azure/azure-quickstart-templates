@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "4400775679717413213"
+    }
+  },
   "parameters": {
     "virtualMachineAdminUserName": {
       "type": "string",
@@ -15,8 +22,8 @@
       }
     },
     "virtualMachineNamePrefix": {
-      "defaultValue": "MyVM0",
       "type": "string",
+      "defaultValue": "MyVM0",
       "maxLength": 15,
       "metadata": {
         "description": "Name of the virtual machine to be created"
@@ -50,18 +57,18 @@
     "operatingSystem": {
       "type": "string",
       "defaultValue": "UbuntuLTS",
-      "metadata": {
-        "description": "Operating System of the Server"
-      },
       "allowedValues": [
         "Win2019DataCenter",
         "Win2016DataCenter",
         "UbuntuLTS"
-      ]
+      ],
+      "metadata": {
+        "description": "Operating System of the Server"
+      }
     },
     "virtualMachineScaleSetName": {
-      "defaultValue": "MyVirtualMachineScaleSet",
       "type": "string",
+      "defaultValue": "MyVirtualMachineScaleSet",
       "metadata": {
         "description": "Virtual Machine Scale Set Name where the VM will be placed"
       }
@@ -69,21 +76,21 @@
     "virtualMachineScaleSetAvailabilityZone": {
       "type": "string",
       "defaultValue": "none",
-      "metadata": {
-        "description": "Specify an Availability Zone for the Virtual Machine Scale Set. All Virtual Machines added the the scale set will inherit this zone. Not all Azure regions support Availability zones. VMSS deployed into a zone must have a platformFaultDomainCount = 1. Learn more about maximum fault domain count by region: https://aka.ms/azurefdcountbyregion"
-      },
       "allowedValues": [
         "none",
         "1",
         "2",
         "3"
-      ]
+      ],
+      "metadata": {
+        "description": "Specify an Availability Zone for the Virtual Machine Scale Set. All Virtual Machines added the the scale set will inherit this zone. Not all Azure regions support Availability zones. VMSS deployed into a zone must have a platformFaultDomainCount = 1. Learn more about maximum fault domain count by region: https://aka.ms/azurefdcountbyregion"
+      }
     },
     "dnsPrefixForPublicIP": {
       "type": "string",
+      "defaultValue": "[format('d{0}', uniqueString(resourceGroup().id))]",
       "minLength": 1,
       "maxLength": 14,
-      "defaultValue": "[concat('d',uniqueString(resourceGroup().id))]",
       "metadata": {
         "description": "Globally unique DNS prefix for the Public IPs used to access the Virtual Machines"
       }
@@ -118,18 +125,17 @@
         "SkuValue": "18.04-LTS"
       }
     },
-    "subnetRef": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('myVNETName'),  variables('myVNETSubnet1Name'))]",
+    "subnetRef": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('myVNETName'), variables('myVNETSubnet1Name'))]",
     "fdCountOptions": {
       "zonal": 1,
       "nonzonal": 2
     },
     "selectedZone": "[if(equals(parameters('virtualMachineScaleSetAvailabilityZone'), 'none'), '', array(parameters('virtualMachineScaleSetAvailabilityZone')))]",
     "virtualMachineScaleSetPlatformFaultDomainCount": "[if(equals(parameters('virtualMachineScaleSetAvailabilityZone'), 'none'), variables('fdCountOptions').nonzonal, variables('fdCountOptions').zonal)]",
-    "networkSecurityGroupName": "[concat(variables('myVNETSubnet1Name'), '-nsg')]"
+    "networkSecurityGroupName": "[format('{0}-nsg', variables('myVNETSubnet1Name'))]"
   },
   "resources": [
     {
-      "comments": "Simple Network Security Group for subnet [variables('myVNETSubnet1Name')]",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2021-05-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -153,13 +159,10 @@
       }
     },
     {
-      "name": "[variables('myVNETName')]",
       "type": "Microsoft.Network/virtualNetworks",
-      "location": "[parameters('location')]",
       "apiVersion": "2021-05-01",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
+      "name": "[variables('myVNETName')]",
+      "location": "[parameters('location')]",
       "tags": {
         "displayName": "[variables('myVNETName')]"
       },
@@ -180,12 +183,15 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachineScaleSets",
-      "name": "[parameters('virtualMachineScaleSetName')]",
       "apiVersion": "2021-07-01",
+      "name": "[parameters('virtualMachineScaleSetName')]",
       "location": "[parameters('location')]",
       "properties": {
         "singlePlacementGroup": false,
@@ -194,18 +200,14 @@
       "zones": "[variables('selectedZone')]"
     },
     {
-      "type": "Microsoft.Compute/virtualMachines",
-      "name": "[concat(parameters('virtualMachineNamePrefix'), copyIndex(1))]",
-      "apiVersion": "2021-07-01",
-      "location": "[parameters('location')]",
       "copy": {
-        "name": "VMcopy",
-        "count": "[parameters('virtualMachineCount')]"
+        "name": "virtualMachineNamePrefix_1",
+        "count": "[length(range(0, parameters('virtualMachineCount')))]"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Compute/virtualMachineScaleSets/', parameters('virtualMachineScaleSetName'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces', concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-NIC1'))]"
-      ],
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2021-07-01",
+      "name": "[concat(parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]",
+      "location": "[parameters('location')]",
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('virtualMachineSize')]"
@@ -218,7 +220,7 @@
             "version": "latest"
           },
           "osDisk": {
-            "name": "[concat(parameters('virtualMachineNamePrefix'),copyIndex(1))]",
+            "name": "[concat(parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]",
             "createOption": "FromImage",
             "managedDisk": {
               "storageAccountType": "Premium_LRS"
@@ -227,14 +229,14 @@
           }
         },
         "osProfile": {
-          "computerName": "[concat(parameters('virtualMachineNamePrefix'),copyIndex(1))]",
+          "computerName": "[concat(parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]",
           "adminUsername": "[parameters('virtualMachineAdminUserName')]",
           "adminPassword": "[parameters('virtualMachineAdminPassword')]"
         },
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-NIC1'))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('{0}{1}-NIC1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[range(0, parameters('virtualMachineCount'))[copyIndex()]], 1)))]"
             }
           ]
         },
@@ -246,17 +248,21 @@
             "enabled": true
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', format('{0}{1}-NIC1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[range(0, parameters('virtualMachineCount'))[copyIndex()]], 1)))]",
+        "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('virtualMachineScaleSetName'))]"
+      ]
     },
     {
-      "type": "Microsoft.Network/networkInterfaces",
-      "name": "[concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-NIC1')]",
-      "apiVersion": "2021-05-01",
-      "location": "[parameters('location')]",
       "copy": {
-        "name": "NICCopy",
-        "count": "[parameters('virtualMachineCount')]"
+        "name": "virtualMachineNamePrefix_1_NIC1",
+        "count": "[length(range(0, parameters('virtualMachineCount')))]"
       },
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2021-05-01",
+      "name": "[format('{0}{1}-NIC1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]",
+      "location": "[parameters('location')]",
       "properties": {
         "ipConfigurations": [
           {
@@ -264,7 +270,7 @@
             "properties": {
               "privateIPAllocationMethod": "Dynamic",
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-PIP1'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}{1}-PIP1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[range(0, parameters('virtualMachineCount'))[copyIndex()]], 1)))]"
               },
               "subnet": {
                 "id": "[variables('subnetRef')]"
@@ -275,22 +281,22 @@
         "enableIPForwarding": false
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-PIP1'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks/', variables('myVNETName'))]"
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('myVNETName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('{0}{1}-PIP1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[range(0, parameters('virtualMachineCount'))[copyIndex()]], 1)))]"
       ]
     },
     {
-      "apiVersion": "2020-08-01",
+      "copy": {
+        "name": "virtualMachineNamePrefix_1_PIP1",
+        "count": "[length(range(0, parameters('virtualMachineCount')))]"
+      },
       "type": "Microsoft.Network/publicIPAddresses",
-      "name": "[concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-PIP1')]",
+      "apiVersion": "2020-08-01",
+      "name": "[format('{0}{1}-PIP1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]",
       "location": "[parameters('location')]",
       "zones": "[variables('selectedZone')]",
-      "copy": {
-        "name": "PIPCopy",
-        "count": "[parameters('virtualMachineCount')]"
-      },
       "tags": {
-        "displayName": "[concat(parameters('virtualMachineNamePrefix'), copyIndex(1), '-PIP1')]"
+        "displayName": "[format('{0}{1}-PIP1', parameters('virtualMachineNamePrefix'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]"
       },
       "sku": {
         "name": "Standard"
@@ -298,11 +304,9 @@
       "properties": {
         "publicIPAllocationMethod": "Static",
         "dnsSettings": {
-          "domainNameLabel": "[concat(parameters('dnsPrefixForPublicIP'), copyIndex(1))]"
+          "domainNameLabel": "[concat(parameters('dnsPrefixForPublicIP'), add(range(0, parameters('virtualMachineCount'))[copyIndex()], 1))]"
         }
       }
     }
-  ],
-  "outputs": {}
+  ]
 }
-

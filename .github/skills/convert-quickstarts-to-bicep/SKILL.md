@@ -226,6 +226,12 @@ equivalence:
   example `format` vs. `concat`, or zero-argument `true()` and `false()` vs. Boolean
   literals) and compared, with a collision guard against escaped `[[...` literals.
   Boolean constants do not themselves qualify as runtime functions.
+- Parameter `defaultValue` ARM expressions are canonicalized for case-insensitive
+  ARM function names, whitespace, and `format` vs. `concat` equivalence while
+  preserving literal defaults and property casing verbatim.
+- Nested child resources whose `type` already starts with `<parentType>/` are
+  treated as already qualified (matching ARM's TemplateEngine) rather than
+  double-prefixed in the dependency proof.
 
 Diagnostics, disallowed unresolved expressions (`parameters`, `variables`,
 `externalInputs`, `deployment`, `unknown`), ambiguous or unresolved `dependsOn`

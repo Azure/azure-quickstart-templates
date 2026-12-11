@@ -287,7 +287,50 @@ function canonicalizeRuntimeExpression(value, normalizeResourceId, escapedLitera
   return `[${serializeNode(canonical)}]`;
 }
 
+function canonicalizeDefaultNode(node) {
+  if (node.kind === 'string' || node.kind === 'number' || node.kind === 'literal') return node;
+  if (node.kind === 'member') {
+    return {
+      kind: 'member',
+      object: canonicalizeDefaultNode(node.object),
+      property: node.property
+    };
+  }
+  if (node.kind === 'index') {
+    return {
+      kind: 'index',
+      object: canonicalizeDefaultNode(node.object),
+      index: canonicalizeDefaultNode(node.index)
+    };
+  }
+  if (node.kind === 'call') {
+    const lower = node.name.toLowerCase();
+    if ((lower === 'true' || lower === 'false') && node.args.length === 0) {
+      return { kind: 'literal', value: lower };
+    }
+    const args = node.args.map(canonicalizeDefaultNode);
+    if (lower === 'format') {
+      const expanded = expandFormat(args);
+      if (expanded) return canonicalizeConcat(expanded);
+    }
+    if (lower === 'concat') {
+      return canonicalizeConcat(args);
+    }
+    return { kind: 'call', name: lower, args };
+  }
+  throw new Error(`Unsupported AST node kind: ${node.kind}`);
+}
+
+function canonicalizeParameterDefaultExpression(value) {
+  if (typeof value !== 'string' || !value.startsWith('[') || value.startsWith('[[') || !value.endsWith(']')) {
+    return value;
+  }
+  const ast = parseExpression(value.slice(1, -1));
+  return `[${serializeNode(canonicalizeDefaultNode(ast))}]`;
+}
+
 module.exports = {
+  canonicalizeParameterDefaultExpression,
   canonicalizeRuntimeExpression,
   collectEscapedLiterals,
   isRuntimeFunction,

@@ -4,7 +4,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { assertEquivalentTemplates, normalizeParameterDefault } = require('./compare-arm-templates.cjs');
 const { createBicepRpcClient } = require('./bicep-rpc-client.cjs');
-const { canonicalizeRuntimeExpression, collectEscapedLiterals } = require('./arm-expression-utils.cjs');
+const {
+  canonicalizeParameterDefaultExpression,
+  canonicalizeRuntimeExpression,
+  collectEscapedLiterals
+} = require('./arm-expression-utils.cjs');
 
 const DEPENDENCIES_OUTPUT = '__migrationDependencies';
 const MIGRATION_VAR_PREFIX = '__migrationDeps_';
@@ -72,8 +76,10 @@ function addDependencyProof(template) {
   function visit(resource, parent) {
     assert.notEqual(resource.type.toLowerCase(), 'microsoft.resources/deployments',
       'Snapshot proof does not support nested deployments.');
-    const type = parent ? `${parent.type}/${resource.type}` : resource.type;
-    const name = parent
+    const alreadyQualified = Boolean(parent) &&
+      resource.type.toLowerCase().startsWith(`${parent.type.toLowerCase()}/`);
+    const type = parent && !alreadyQualified ? `${parent.type}/${resource.type}` : resource.type;
+    const name = parent && !alreadyQualified
       ? `[concat(${expression(parent.name)}, '/', ${expression(resource.name)})]`
       : resource.name;
     const condition = combineConditions(parent?.condition ?? true, resource.condition);
@@ -223,11 +229,14 @@ function assertComparableContracts(original, compiled) {
   const normalizeParameters = (parameters = {}) => Object.fromEntries(
     Object.entries(parameters).map(([name, parameter]) => {
       const normalized = normalizeParameterDefault(parameter);
+      const withType = typeof normalized?.type === 'string'
+        ? { ...normalized, type: normalized.type.toLowerCase() }
+        : normalized;
       return [
         name,
-        typeof normalized?.type === 'string'
-          ? { ...normalized, type: normalized.type.toLowerCase() }
-          : normalized
+        withType && Object.hasOwn(withType, 'defaultValue')
+          ? { ...withType, defaultValue: canonicalizeParameterDefaultExpression(withType.defaultValue) }
+          : withType
       ];
     })
   );
@@ -377,6 +386,8 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
       copyNameByKey.set(`${dep.type.toLowerCase()}|${dep.name}`, dep.copyName);
     }
   }
+  const sub = context?.subscriptionId ?? '00000000-0000-0000-0000-000000000000';
+  const rg = context?.resourceGroup ?? 'rg';
   const declaredResources = result.predictedResources.map(resource => {
     const lowerType = resource.type.toLowerCase();
     resource.type = lowerType;
@@ -390,6 +401,35 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
       copyName: copyNameByKey.get(`${lowerType}|${resource.name}`) ?? null
     };
   });
+  const predictedKeys = new Set(declaredResources.map(r => `${r.lowerType}|${r.name}`));
+  for (const dep of result.outputs?.[DEPENDENCIES_OUTPUT] ?? []) {
+    if (dep.condition !== false) continue;
+    const lowerType = dep.type.toLowerCase();
+    const key = `${lowerType}|${dep.name}`;
+    if (predictedKeys.has(key)) continue;
+    const typeParts = lowerType.split('/');
+    const nameParts = dep.name.split('/');
+    let resourcePath;
+    const providersIdx = typeParts.indexOf('providers');
+    if (providersIdx > 0 && nameParts.length === providersIdx + 1) {
+      const parentPath = `${typeParts[0]}/${typeParts.slice(1, providersIdx).map((t, i) => `${t}/${nameParts[i]}`).join('/')}`;
+      const extPath = `providers/${nameParts[providersIdx - 1].toLowerCase()}/${typeParts.slice(providersIdx + 1).join('/')}/${nameParts.slice(providersIdx).join('/')}`;
+      resourcePath = `${parentPath}/${extPath}`;
+    } else if (providersIdx > 0 && nameParts.length >= 3) {
+      resourcePath = `${typeParts[0]}/${typeParts[1]}/${nameParts[0]}/providers/${nameParts[1].toLowerCase()}/${typeParts.slice(providersIdx + 1).join('/')}/${nameParts.slice(2).join('/')}`;
+    } else {
+      resourcePath = `${lowerType}/${dep.name}`;
+    }
+    const id = `/subscriptions/${sub}/resourceGroups/${rg}/providers/${resourcePath}`;
+    declaredResources.push({
+      id,
+      lowerType,
+      name: dep.name,
+      leafName: dep.name.split('/').at(-1),
+      relativeId: resourcePath,
+      copyName: dep.copyName ?? null
+    });
+  }
   // Only the synthetic graph resolves ARM dependsOn shorthands, normalizes
   // resource scopes, and treats edge order as irrelevant. Resource data and
   // user outputs still require exact array order.

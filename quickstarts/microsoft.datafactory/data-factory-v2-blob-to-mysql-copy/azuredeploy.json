@@ -1,10 +1,17 @@
 {
-  "contentVersion": "1.0.0.0",
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "13195789968942411965"
+    }
+  },
   "parameters": {
     "dataFactoryName": {
       "type": "string",
-      "defaultValue": "[uniquestring(resourceGroup().id)]",
+      "defaultValue": "[uniqueString(resourceGroup().id)]",
       "metadata": {
         "description": "Name of the data factory. Must be globally unique."
       }
@@ -80,144 +87,142 @@
   },
   "resources": [
     {
-      "name": "[parameters('dataFactoryName')]",
-      "apiVersion": "2018-06-01",
       "type": "Microsoft.DataFactory/factories",
+      "apiVersion": "2018-06-01",
+      "name": "[parameters('dataFactoryName')]",
       "location": "[parameters('location')]",
-      "properties": {},
-      "resources": [
-        {
-          "type": "linkedservices",
-          "name": "[variables('azureStorageLinkedServiceName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]"
-          ],
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "AzureStorage",
-            "description": "Azure Storage linked service",
-            "typeProperties": {
-              "connectionString": {
-                "value": "[concat('DefaultEndpointsProtocol=https;AccountName=', split(split(reference(parameters('storageAccountResourceId'), '2019-04-01').primaryEndpoints.blob, '/')[2], '.')[0], ';AccountKey=', listKeys(parameters('storageAccountResourceId'), '2019-04-01').keys[0].value)]",
-                "type": "SecureString"
-              }
-            }
+      "properties": {}
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]",
+      "properties": {
+        "type": "AzureStorage",
+        "description": "Azure Storage linked service",
+        "typeProperties": {
+          "connectionString": {
+            "value": "[format('DefaultEndpointsProtocol=https;AccountName={0};AccountKey={1}', split(split(reference(parameters('storageAccountResourceId'), '2019-04-01').primaryEndpoints.blob, '/')[2], '.')[0], listKeys(parameters('storageAccountResourceId'), '2019-04-01').keys[0].value)]",
+            "type": "SecureString"
           }
-        },
-        {
-          "type": "linkedservices",
-          "name": "[variables('azureMySqlDatabaseLinkedServiceName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]"
-          ],
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "AzureMySql",
-            "description": "Azure Database for MySQL linked service",
-            "typeProperties": {
-              "connectionString": {
-                "value": "[concat('Server=', reference(parameters('mysqlResourceId'), '2017-12-01').fullyQualifiedDomainName, ';Port=3306;Database=' ,parameters('mysqlDatabase'), ';UID=', parameters('mysqlUserName'), ';PWD=', parameters('mysqlPassword'), ';SslMode=Preferred;')]",
-                "type": "SecureString"
-              }
-            }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/linkedservices",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), format('{0}', variables('azureMySqlDatabaseLinkedServiceName')))]",
+      "properties": {
+        "type": "AzureMySql",
+        "description": "Azure Database for MySQL linked service",
+        "typeProperties": {
+          "connectionString": {
+            "value": "[format('Server={0};Port=3306;Database={1};UID={2};PWD={3};SslMode=Preferred;', reference(parameters('mysqlResourceId'), '2017-12-01').fullyQualifiedDomainName, parameters('mysqlDatabase'), parameters('mysqlUserName'), parameters('mysqlPassword'))]",
+            "type": "SecureString"
           }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/datasets",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), format('{0}', variables('inputDatasetName')))]",
+      "properties": {
+        "type": "AzureBlob",
+        "structure": [
+          {
+            "name": "firstname",
+            "type": "string"
+          },
+          {
+            "name": "lastname",
+            "type": "string"
+          }
+        ],
+        "typeProperties": {
+          "format": {
+            "type": "TextFormat",
+            "columnDelimiter": ",",
+            "nullValue": "\\N",
+            "treatEmptyAsNull": false,
+            "firstRowAsHeader": false
+          },
+          "folderPath": "[format('{0}/{1}/', parameters('blobContainer'), parameters('inputBlobFolder'))]",
+          "fileName": "[parameters('inputBlobName')]"
         },
-        {
-          "type": "datasets",
-          "name": "[variables('inputDatasetName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]"
-          ],
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "AzureBlob",
-            "structure": [
-              {
-                "name": "firstname",
-                "type": "string"
+        "linkedServiceName": {
+          "referenceName": "[variables('azureStorageLinkedServiceName')]",
+          "type": "LinkedServiceReference"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/datasets",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), format('{0}', variables('outputDatasetName')))]",
+      "properties": {
+        "type": "AzureMySqlTable",
+        "typeProperties": {
+          "tableName": "[parameters('mysqlTableName')]"
+        },
+        "linkedServiceName": {
+          "referenceName": "[variables('azureMySqlDatabaseLinkedServiceName')]",
+          "type": "LinkedServiceReference"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/linkedservices', parameters('dataFactoryName'), format('{0}', variables('azureMySqlDatabaseLinkedServiceName')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "name": "[format('{0}/{1}', parameters('dataFactoryName'), format('{0}', variables('pipelineName')))]",
+      "properties": {
+        "activities": [
+          {
+            "type": "Copy",
+            "typeProperties": {
+              "source": {
+                "type": "BlobSource",
+                "recursive": true
               },
+              "sink": {
+                "type": "AzureMySqlSink",
+                "writeBatchSize": 10000
+              }
+            },
+            "name": "MyCopyActivity",
+            "inputs": [
               {
-                "name": "lastname",
-                "type": "string"
+                "referenceName": "[variables('inputDatasetName')]",
+                "type": "DatasetReference"
               }
             ],
-            "typeProperties": {
-              "format": {
-                "type": "TextFormat",
-                "columnDelimiter": ",",
-                "nullValue": "\\N",
-                "treatEmptyAsNull": false,
-                "firstRowAsHeader": false
-              },
-              "folderPath": "[concat(parameters('blobContainer'), '/', parameters('inputBlobFolder'), '/')]",
-              "fileName": "[parameters('inputBlobName')]"
-            },
-            "linkedServiceName": {
-              "referenceName": "[variables('azureStorageLinkedServiceName')]",
-              "type": "LinkedServiceReference"
-            }
-          }
-        },
-        {
-          "type": "datasets",
-          "name": "[variables('outputDatasetName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]",
-            "[variables('azureMySqlDatabaseLinkedServiceName')]"
-          ],
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "type": "AzureMySqlTable",
-            "typeProperties": {
-              "tableName": "[parameters('mysqlTableName')]"
-            },
-            "linkedServiceName": {
-              "referenceName": "[variables('azureMySqlDatabaseLinkedServiceName')]",
-              "type": "LinkedServiceReference"
-            }
-          }
-        },
-        {
-          "type": "pipelines",
-          "name": "[variables('pipelineName')]",
-          "dependsOn": [
-            "[parameters('dataFactoryName')]",
-            "[variables('inputDatasetName')]",
-            "[variables('outputDatasetName')]"
-          ],
-          "apiVersion": "2018-06-01",
-          "properties": {
-            "activities": [
+            "outputs": [
               {
-                "type": "Copy",
-                "typeProperties": {
-                  "source": {
-                    "type": "BlobSource",
-                    "recursive": true
-                  },
-                  "sink": {
-                    "type": "AzureMySqlSink",
-                    "writeBatchSize": 10000
-                  }
-                },
-                "name": "MyCopyActivity",
-                "inputs": [
-                  {
-                    "referenceName": "[variables('inputDatasetName')]",
-                    "type": "DatasetReference"
-                  }
-                ],
-                "outputs": [
-                  {
-                    "referenceName": "[variables('outputDatasetName')]",
-                    "type": "DatasetReference"
-                  }
-                ]
+                "referenceName": "[variables('outputDatasetName')]",
+                "type": "DatasetReference"
               }
             ]
           }
-        }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/factories', parameters('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/factories/datasets', parameters('dataFactoryName'), format('{0}', variables('inputDatasetName')))]",
+        "[resourceId('Microsoft.DataFactory/factories/datasets', parameters('dataFactoryName'), format('{0}', variables('outputDatasetName')))]"
       ]
     }
   ]
