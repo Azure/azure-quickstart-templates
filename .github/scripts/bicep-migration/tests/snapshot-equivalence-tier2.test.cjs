@@ -525,3 +525,76 @@ resource pip 'Microsoft.Network/publicIPAddresses@2023-05-01' = {
     /differs from the original ARM template/
   );
 });
+
+test('native snapshot: languageVersion 2.0 symbolic resources object vs compiled Bicep', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tier2-symbolic-20-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const original = {
+    $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+    languageVersion: '2.0',
+    contentVersion: '1.0.0.0',
+    parameters: {
+      storageName: { type: 'string' },
+      pipName: { type: 'string' }
+    },
+    resources: {
+      storageSym: {
+        type: 'Microsoft.Storage/storageAccounts',
+        apiVersion: '2023-05-01',
+        name: "[parameters('storageName')]",
+        location: 'eastus',
+        sku: { name: 'Standard_LRS' },
+        kind: 'StorageV2',
+        properties: {}
+      },
+      pipSym: {
+        type: 'Microsoft.Network/publicIPAddresses',
+        apiVersion: '2023-05-01',
+        name: "[parameters('pipName')]",
+        location: 'eastus',
+        dependsOn: ['storageSym'],
+        properties: { publicIPAllocationMethod: 'Static' }
+      }
+    }
+  };
+
+  const mainBicep = path.join(dir, 'main.bicep');
+  fs.writeFileSync(mainBicep, `
+param storageName string
+param pipName string
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageName
+  location: 'eastus'
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+  properties: {}
+}
+
+resource pip 'Microsoft.Network/publicIPAddresses@2023-05-01' = {
+  name: pipName
+  location: 'eastus'
+  dependsOn: [
+    storage
+  ]
+  properties: { publicIPAllocationMethod: 'Static' }
+}
+`);
+
+  const origPath = path.join(dir, 'original.json');
+  const compPath = path.join(dir, 'compiled.json');
+  fs.writeFileSync(origPath, JSON.stringify(original));
+  execFileSync(bicep, ['build', mainBicep, '--outfile', compPath], { stdio: 'pipe' });
+
+  const casesPath = path.join(dir, 'cases.json');
+  fs.writeFileSync(casesPath, JSON.stringify({
+    cases: [
+      { name: 'case-1', parameters: { storageName: 'migsa1', pipName: 'pip1' }, context: ctx1 },
+      { name: 'case-2', parameters: { storageName: 'migsa2', pipName: 'pip2' }, context: ctx1 },
+      { name: 'case-3', parameters: { storageName: 'migsa3', pipName: 'pip3' }, context: ctx2 }
+    ]
+  }));
+
+  await runSnapshotCases(origPath, compPath, casesPath, bicep);
+});

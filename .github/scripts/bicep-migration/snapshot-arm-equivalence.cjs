@@ -23,9 +23,20 @@ function parseExactJson(text) {
   });
 }
 
+function isResourceObject(resources) {
+  return resources !== null && typeof resources === 'object' && !Array.isArray(resources);
+}
+
+function resourceEntries(resources) {
+  if (Array.isArray(resources)) return resources.map(resource => [null, resource]);
+  if (isResourceObject(resources)) return Object.entries(resources);
+  return [];
+}
+
 function collectDeclaredCopyNames(resources, found = new Set()) {
-  for (const resource of resources ?? []) {
+  for (const [symbolName, resource] of resourceEntries(resources)) {
     if (typeof resource?.copy?.name === 'string') found.add(resource.copy.name);
+    if (symbolName && 'copy' in (resource ?? {})) found.add(symbolName);
     collectDeclaredCopyNames(resource?.resources, found);
   }
   return found;
@@ -40,7 +51,9 @@ function qualifyCopyIndex(value, copyName) {
 }
 
 function addDependencyProof(template) {
-  assert.ok(Array.isArray(template.resources), 'Snapshot proof requires an ARM resource array.');
+  const symbolic = isResourceObject(template.resources);
+  assert.ok(Array.isArray(template.resources) || (symbolic && template.languageVersion === '2.0'),
+    'Snapshot proof requires an ARM resource array or a languageVersion 2.0 symbolic resources object.');
   assert.ok(!template.outputs?.[DEPENDENCIES_OUTPUT], 'Reserved migration output already exists.');
   assert.ok(!template.outputs?.[DEPLOYMENTS_OUTPUT], 'Reserved migration output already exists.');
   for (const name of Object.keys(template.variables ?? {})) {
@@ -59,12 +72,13 @@ function addDependencyProof(template) {
     if (parentCondition === true) return ownCondition;
     return `[and(${expression(parentCondition)}, ${expression(ownCondition)})]`;
   };
-  const buildEntry = (type, name, condition, scope, copyName, rawDependsOn) => ({
+  const buildEntry = (type, name, condition, scope, copyName, symbolName, rawDependsOn) => ({
     type,
     name,
     condition,
     scope: scope ?? null,
     copyName: copyName ?? null,
+    symbolName: symbolName ?? null,
     dependsOn: condition === true
       ? rawDependsOn
       : `[if(${expression(condition)}, createArray(${rawDependsOn.map(expression).join(', ')}), createArray())]`
@@ -76,7 +90,8 @@ function addDependencyProof(template) {
   const copyExpressions = [];
   let copyCounter = 0;
 
-  function visit(resource, parent) {
+  function visit(resource, parent, symbolName = null) {
+    if (resource.existing === true) return;
     if (resource.type.toLowerCase() === 'microsoft.resources/deployments') {
       assert.ok(!parent, 'Snapshot proof does not support deployments nested inside other resources.');
       assert.ok(!('copy' in resource), 'Snapshot proof does not support copy loops on nested deployments.');
@@ -88,6 +103,7 @@ function addDependencyProof(template) {
       staticDeployments.push({
         type: 'Microsoft.Resources/deployments',
         name: resource.name,
+        symbolName: symbolName ?? null,
         condition,
         resourceGroup: resource.resourceGroup ?? null,
         subscriptionId: resource.subscriptionId ?? null,
@@ -119,11 +135,11 @@ function addDependencyProof(template) {
         copy: [{
           name: copyName,
           count: resource.copy.count,
-          input: buildEntry(type, q(name), q(condition), q(scope), copyName, rawDependsOn.map(q))
+          input: buildEntry(type, q(name), q(condition), q(scope), copyName, symbolName, rawDependsOn.map(q))
         }]
       };
       copyExpressions.push(`variables('${varName}')['${copyName.replaceAll("'", "''")}']`);
-      for (const child of resource.resources ?? []) {
+      for (const [, child] of resourceEntries(resource.resources)) {
         assert.ok(!('copy' in child), 'Snapshot proof does not support nested resource copy loops.');
         const childType = `${type}/${child.type}`;
         const childName = `[concat(${expression(name)}, '/', ${expression(child.name)})]`;
@@ -134,7 +150,7 @@ function addDependencyProof(template) {
           copy: [{
             name: copyName,
             count: resource.copy.count,
-            input: buildEntry(childType, q(childName), q(childCond), q(childScope), copyName, (child.dependsOn ?? []).map(q))
+            input: buildEntry(childType, q(childName), q(childCond), q(childScope), copyName, null, (child.dependsOn ?? []).map(q))
           }]
         };
         copyExpressions.push(`variables('${childVar}')['${copyName.replaceAll("'", "''")}']`);
@@ -142,13 +158,13 @@ function addDependencyProof(template) {
       return;
     }
 
-    staticDependencies.push(buildEntry(type, name, condition, scope, null, rawDependsOn));
-    for (const child of resource.resources ?? []) {
-      visit(child, { type, name, condition, scope, copy: null });
+    staticDependencies.push(buildEntry(type, name, condition, scope, null, symbolName, rawDependsOn));
+    for (const [childSym, child] of resourceEntries(resource.resources)) {
+      visit(child, { type, name, condition, scope, copy: null }, childSym);
     }
   }
 
-  for (const resource of template.resources) visit(resource, null);
+  for (const [sym, resource] of resourceEntries(template.resources)) visit(resource, null, sym);
 
   const extraOutputs = staticDeployments.length > 0
     ? { [DEPLOYMENTS_OUTPUT]: { type: 'array', value: staticDeployments } }
@@ -251,11 +267,13 @@ function isSubscriptionTemplate(template) {
 
 function assertComparableContracts(original, compiled) {
   const supportedFields = new Set([
-    '$schema', 'contentVersion', 'metadata', 'parameters', 'functions', 'variables', 'resources', 'outputs'
+    '$schema', 'languageVersion', 'contentVersion', 'metadata', 'parameters', 'functions', 'variables', 'resources', 'outputs'
   ]);
   for (const template of [original, compiled]) {
     assert.ok(RESOURCE_GROUP_SCHEMAS.includes(template.$schema) || SUBSCRIPTION_SCHEMAS.includes(template.$schema),
       'Unsupported deployment scope/schema.');
+    assert.ok(template.languageVersion === undefined || template.languageVersion === '2.0',
+      `Unsupported languageVersion: ${template.languageVersion}`);
     for (const key of Object.keys(template)) {
       assert.ok(supportedFields.has(key), `Unsupported top-level template field: ${key}`);
     }
@@ -375,7 +393,14 @@ function resolveDependencyTarget(entry, resources, declaredCopyNames = new Set()
     ? relativeProbe.slice('/providers/'.length)
     : null;
 
+  if (declaredCopyNames.has(entry)) {
+    return [...new Set(resources
+      .filter(resource => resource.copyName === entry || resource.symbolName === entry)
+      .map(resource => resource.id))];
+  }
+
   const tiers = [
+    resource => resource.symbolName !== null && resource.symbolName === entry,
     resource => normalizedRelative !== null && resource.relativeId === normalizedRelative,
     resource => {
       const prefix = `${resource.lowerType}/`;
@@ -393,10 +418,6 @@ function resolveDependencyTarget(entry, resources, declaredCopyNames = new Set()
     if (found.length > 1) {
       throw new Error(`Ambiguous dependsOn shorthand "${entry}" matches multiple resources: ${found.join(', ')}`);
     }
-  }
-
-  if (declaredCopyNames.has(entry)) {
-    return [...new Set(resources.filter(resource => resource.copyName === entry).map(resource => resource.id))];
   }
 
   throw new Error(`Unresolved dependsOn shorthand "${entry}" does not match any resource in the template.`);
@@ -434,23 +455,26 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
   const sub = context?.subscriptionId ?? '00000000-0000-0000-0000-000000000000';
   const rg = context?.resourceGroup ?? null;
   const copyNameByKey = new Map();
+  const symbolNameByKey = new Map();
   for (const dep of activeDeps) {
-    if (dep.copyName) {
-      copyNameByKey.set(`${dep.type.toLowerCase()}|${dep.name}`, dep.copyName);
-    }
+    const key = `${dep.type.toLowerCase()}|${dep.name}`;
+    if (dep.copyName) copyNameByKey.set(key, dep.copyName);
+    if (dep.symbolName) symbolNameByKey.set(key, dep.symbolName);
   }
   const declaredResources = [
     ...result.predictedResources.map(resource => {
       const lowerType = resource.type.toLowerCase();
       resource.type = lowerType;
       const providersIndex = resource.id.indexOf('/providers/');
+      const key = `${lowerType}|${resource.name}`;
       return {
         id: resource.id,
         lowerType,
         name: resource.name,
         leafName: resource.name.split('/').at(-1),
         relativeId: providersIndex >= 0 ? resource.id.slice(providersIndex + '/providers/'.length) : null,
-        copyName: copyNameByKey.get(`${lowerType}|${resource.name}`) ?? null
+        copyName: copyNameByKey.get(key) ?? null,
+        symbolName: symbolNameByKey.get(key) ?? null
       };
     }),
     ...(result.outputs?.[DEPLOYMENTS_OUTPUT] ?? []).map(dep => {
@@ -466,7 +490,8 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
         name: dep.name,
         leafName: dep.name,
         relativeId: `${lowerType}/${dep.name}`,
-        copyName: null
+        copyName: null,
+        symbolName: dep.symbolName ?? null
       };
     })
   ];
@@ -506,7 +531,7 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
   // resource scopes, and treats edge order as irrelevant. Resource data and
   // user outputs still require exact array order.
   result.outputs[DEPENDENCIES_OUTPUT] = activeDeps.map(resource => {
-    const { copyName, condition, scope, ...rest } = resource;
+    const { copyName, symbolName, condition, scope, ...rest } = resource;
     const normalized = {
       ...rest,
       type: resource.type.toLowerCase(),
@@ -518,7 +543,7 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
       normalized.scope = normalizeScopeValue(scope, context);
     }
     return normalized;
-  });
+  }).sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
   if (result.outputs?.[DEPLOYMENTS_OUTPUT] !== undefined) {
     result.outputs[DEPLOYMENTS_OUTPUT] = activeDeployments.map(dep => ({
       name: dep.name,
@@ -527,7 +552,7 @@ function canonicalizeDependencyProof(snapshot, context = null, options = {}) {
       dependsOn: dep.dependsOn
         .flatMap(entry => resolveDependencyTarget(entry, declaredResources, declaredCopyNames))
         .sort()
-    }));
+    })).sort((a, b) => a.name.localeCompare(b.name));
   }
   return result;
 }
