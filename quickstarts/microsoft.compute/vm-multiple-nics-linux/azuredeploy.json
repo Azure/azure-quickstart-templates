@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "5857164817627479100"
+    }
+  },
   "parameters": {
     "adminUsername": {
       "type": "string",
@@ -23,11 +30,11 @@
       }
     },
     "vmSize": {
+      "type": "string",
       "defaultValue": "Standard_D2_v3",
       "metadata": {
         "description": "Size of the VM"
-      },
-      "type": "string"
+      }
     },
     "ubuntuOSVersion": {
       "type": "string",
@@ -51,11 +58,11 @@
     }
   },
   "variables": {
-    "storageAccountName": "[concat(uniquestring(resourceGroup().id), 'samultinic')]",
+    "storageAccountName": "[format('{0}samultinic', uniqueString(resourceGroup().id))]",
     "storageAccountType": "Standard_LRS",
     "imagePublisher": "Canonical",
     "imageOffer": "UbuntuServer",
-    "sshKeyPath": "[concat('/home/',parameters('adminUsername'),'/.ssh/authorized_keys')]",
+    "sshKeyPath": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
     "nic1Name": "nic1",
     "nic2Name": "nic2",
     "vnetName": "vnet",
@@ -69,7 +76,7 @@
     "subnet2Id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), variables('subnet2Name'))]",
     "subnet2Prefix": "10.0.2.0/24",
     "subnet2PrivateAddress": "10.0.2.5",
-    "publicIPAddressName": "[concat(uniquestring(resourceGroup().id), 'PublicIp')]",
+    "publicIPAddressName": "[format('{0}PublicIp', uniqueString(resourceGroup().id))]",
     "publicIPAddressType": "Dynamic",
     "publicIPAddressId": "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]",
     "networkSecurityGroupName": "default-NSG"
@@ -78,15 +85,14 @@
     {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2019-06-01",
-      "location": "[parameters('location')]",
       "name": "[variables('storageAccountName')]",
+      "location": "[parameters('location')]",
       "sku": {
         "name": "[variables('storageAccountType')]"
       },
       "kind": "StorageV2"
     },
     {
-      "comments": "Default Network Security Group for template",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2020-05-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -112,11 +118,8 @@
     {
       "type": "Microsoft.Network/virtualNetworks",
       "apiVersion": "2020-05-01",
-      "location": "[parameters('location')]",
       "name": "[variables('vnetName')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
+      "location": "[parameters('location')]",
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -143,13 +146,16 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
     },
     {
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2020-05-01",
-      "location": "[parameters('location')]",
       "name": "[variables('publicIPAddressName')]",
+      "location": "[parameters('location')]",
       "properties": {
         "dnsSettings": {
           "domainNameLabel": "[parameters('vmName')]"
@@ -161,12 +167,8 @@
     {
       "type": "Microsoft.Network/networkInterfaces",
       "apiVersion": "2020-05-01",
-      "dependsOn": [
-        "[variables('vnetId')]",
-        "[variables('publicIPAddressId')]"
-      ],
-      "location": "[parameters('location')]",
       "name": "[variables('nic1Name')]",
+      "location": "[parameters('location')]",
       "properties": {
         "ipConfigurations": [
           {
@@ -183,16 +185,17 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('publicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ]
     },
     {
       "type": "Microsoft.Network/networkInterfaces",
       "apiVersion": "2020-05-01",
-      "dependsOn": [
-        "[variables('vnetId')]"
-      ],
-      "location": "[parameters('location')]",
       "name": "[variables('nic2Name')]",
+      "location": "[parameters('location')]",
       "properties": {
         "ipConfigurations": [
           {
@@ -206,23 +209,21 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ]
     },
     {
       "type": "Microsoft.Compute/virtualMachines",
       "apiVersion": "2020-06-01",
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/', variables('storageAccountName'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces/', variables('nic1Name'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces/', variables('nic2Name'))]"
-      ],
-      "location": "[parameters('location')]",
       "name": "[parameters('vmName')]",
+      "location": "[parameters('location')]",
       "properties": {
         "diagnosticsProfile": {
           "bootDiagnostics": {
             "enabled": true,
-            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts/', variables('storageAccountName')), '2019-06-01').primaryEndpoints.blob]"
+            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2019-06-01').primaryEndpoints.blob]"
           }
         },
         "hardwareProfile": {
@@ -270,14 +271,18 @@
             "createOption": "FromImage"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nic1Name'))]",
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nic2Name'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
     }
   ],
   "outputs": {
     "sshCommand": {
       "type": "string",
-      "value": "[concat('ssh ', parameters('adminUsername'), '@', parameters('vmName'), '.', parameters('location'), '.cloudapp.azure.com')]"
+      "value": "[format('ssh {0}@{1}.{2}.cloudapp.azure.com', parameters('adminUsername'), parameters('vmName'), parameters('location'))]"
     }
   }
 }
-

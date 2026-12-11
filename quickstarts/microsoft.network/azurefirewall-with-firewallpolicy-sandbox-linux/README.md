@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: azurefirewall-with-firewallpolicy-sandbox-linux
 languages:
+- bicep
 - json
 ---
 # Create a sandbox setup with Firewall Policy
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/azurefirewall-with-firewallpolicy-sandbox-linux/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/azurefirewall-with-firewallpolicy-sandbox-linux/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/azurefirewall-with-firewallpolicy-sandbox-linux/PublicDeployment.svg)

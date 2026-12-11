@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "5138636703733965555"
+    }
+  },
   "parameters": {
     "skuName": {
       "type": "string",
@@ -27,10 +34,10 @@
       "type": "int",
       "defaultValue": 1,
       "minValue": 1,
+      "maxValue": 10,
       "metadata": {
         "description": "Describes plan's instance count"
-      },
-      "maxValue": 10
+      }
     },
     "administratorLogin": {
       "type": "string",
@@ -94,27 +101,28 @@
     },
     "cacheSKUName": {
       "type": "string",
+      "defaultValue": "Basic",
       "allowedValues": [
         "Basic",
         "Standard"
       ],
-      "defaultValue": "Basic",
       "metadata": {
         "description": "The pricing tier of the new Azure Redis Cache."
       }
     },
     "cacheSKUFamily": {
       "type": "string",
+      "defaultValue": "C",
       "allowedValues": [
         "C"
       ],
-      "defaultValue": "C",
       "metadata": {
         "description": "The family for the sku."
       }
     },
     "cacheSKUCapacity": {
       "type": "int",
+      "defaultValue": 0,
       "allowedValues": [
         0,
         1,
@@ -124,12 +132,11 @@
         5,
         6
       ],
-      "defaultValue": 0,
+      "minValue": 0,
+      "maxValue": 6,
       "metadata": {
         "description": "The size of the new Azure Redis Cache instance. "
-      },
-      "minValue": 0,
-      "maxValue": 6
+      }
     },
     "location": {
       "type": "string",
@@ -140,63 +147,61 @@
     }
   },
   "variables": {
-    "hostingPlanName": "[concat('hostingplan', uniqueString(resourceGroup().id))]",
-    "webSiteName": "[concat('webSite', uniqueString(resourceGroup().id))]",
-    "sqlserverName": "[concat('sqlserver', uniqueString(resourceGroup().id))]",
-    "cacheName": "[concat('cache', uniqueString(resourceGroup().id))]"
+    "hostingPlanName": "[format('hostingplan{0}', uniqueString(resourceGroup().id))]",
+    "webSiteName": "[format('webSite{0}', uniqueString(resourceGroup().id))]",
+    "sqlserverName": "[format('sqlserver{0}', uniqueString(resourceGroup().id))]",
+    "cacheName": "[format('cache{0}', uniqueString(resourceGroup().id))]"
   },
   "resources": [
     {
-      "name": "[variables('sqlserverName')]",
       "type": "Microsoft.Sql/servers",
+      "apiVersion": "2020-08-01-preview",
+      "name": "[variables('sqlserverName')]",
       "location": "[parameters('location')]",
       "tags": {
         "displayName": "SqlServer"
       },
-      "apiVersion": "2020-08-01-preview",
       "properties": {
         "administratorLogin": "[parameters('administratorLogin')]",
         "administratorLoginPassword": "[parameters('administratorLoginPassword')]",
         "version": "12.0"
+      }
+    },
+    {
+      "type": "Microsoft.Sql/servers/databases",
+      "apiVersion": "2020-02-02-preview",
+      "name": "[format('{0}/{1}', variables('sqlserverName'), format('{0}', parameters('databaseName')))]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "displayName": "Database"
       },
-      "resources": [
-        {
-          "name": "[parameters('databaseName')]",
-          "type": "databases",
-          "location": "[parameters('location')]",
-          "tags": {
-            "displayName": "Database"
-          },
-          "apiVersion": "2020-02-02-preview",
-          "dependsOn": [
-            "[resourceId('Microsoft.Sql/servers/', variables('sqlserverName'))]"
-          ],
-          "properties": {
-            "edition": "[parameters('edition')]",
-            "collation": "[parameters('collation')]",
-            "maxSizeBytes": "[parameters('maxSizeBytes')]",
-            "requestedServiceObjectiveName": "[parameters('requestedServiceObjectiveName')]"
-          }
-        },
-        {
-          "type": "firewallrules",
-          "apiVersion": "2014-04-01-preview",
-          "dependsOn": [
-            "[resourceId('Microsoft.Sql/servers/', variables('sqlserverName'))]"
-          ],
-          "location": "[parameters('location')]",
-          "name": "AllowAllWindowsAzureIps",
-          "properties": {
-            "endIpAddress": "0.0.0.0",
-            "startIpAddress": "0.0.0.0"
-          }
-        }
+      "properties": {
+        "edition": "[parameters('edition')]",
+        "collation": "[parameters('collation')]",
+        "maxSizeBytes": "[parameters('maxSizeBytes')]",
+        "requestedServiceObjectiveName": "[parameters('requestedServiceObjectiveName')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', variables('sqlserverName'))]"
       ]
     },
     {
+      "type": "Microsoft.Sql/servers/firewallrules",
+      "apiVersion": "2014-04-01-preview",
+      "name": "[format('{0}/{1}', variables('sqlserverName'), 'AllowAllWindowsAzureIps')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "endIpAddress": "0.0.0.0",
+        "startIpAddress": "0.0.0.0"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', variables('sqlserverName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/serverfarms",
       "apiVersion": "2015-08-01",
       "name": "[variables('hostingPlanName')]",
-      "type": "Microsoft.Web/serverfarms",
       "location": "[parameters('location')]",
       "tags": {
         "displayName": "HostingPlan"
@@ -210,57 +215,55 @@
       }
     },
     {
+      "type": "Microsoft.Web/sites",
       "apiVersion": "2015-08-01",
       "name": "[variables('webSiteName')]",
-      "type": "Microsoft.Web/sites",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Web/serverFarms/', variables('hostingPlanName'))]",
-        "[resourceId('Microsoft.Cache/Redis/', variables('cacheName'))]"
-      ],
       "tags": {
-        "[concat('hidden-related:', resourceGroup().id, '/providers/Microsoft.Web/serverfarms/', variables('hostingPlanName'))]": "empty",
+        "[format('hidden-related:{0}/providers/Microsoft.Web/serverfarms/{1}', resourceGroup().id, variables('hostingPlanName'))]": "empty",
         "displayName": "Website"
       },
       "properties": {
         "name": "[variables('webSiteName')]",
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]"
       },
-      "resources": [
-        {
-          "apiVersion": "2015-08-01",
-          "type": "config",
-          "name": "connectionstrings",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/Sites/', variables('webSiteName'))]",
-            "[resourceId('Microsoft.Sql/servers/', variables('sqlserverName'))]"
-          ],
-          "properties": {
-            "TeamContext": {
-              "value": "[concat('Data Source=tcp:', reference(resourceId('Microsoft.Sql/servers/', variables('sqlserverName'))).fullyQualifiedDomainName, ',1433;Initial Catalog=', parameters('databaseName'), ';User Id=', parameters('administratorLogin'), '@', variables('sqlserverName'), ';Password=', parameters('administratorLoginPassword'), ';')]",
-              "type": "SQLServer"
-            }
-          }
-        },
-        {
-          "apiVersion": "2015-08-01",
-          "type": "config",
-          "name": "appsettings",
-          "dependsOn": [
-            "[resourceId('Microsoft.Web/Sites/', variables('webSiteName'))]",
-            "[resourceId('Microsoft.Cache/Redis/', variables('cacheName'))]"
-          ],
-          "properties": {
-            "CacheConnection": "[concat(variables('cacheName'),'.redis.cache.windows.net,abortConnect=false,ssl=true,password=', listKeys(resourceId('Microsoft.Cache/Redis', variables('cacheName')), '2020-12-01').primaryKey)]"
-          }
-        }
+      "dependsOn": [
+        "[resourceId('Microsoft.Cache/Redis', variables('cacheName'))]",
+        "[resourceId('Microsoft.Web/serverfarms', variables('hostingPlanName'))]"
       ]
     },
     {
-      "name": "[variables('cacheName')]",
-      "type": "Microsoft.Cache/Redis",
-      "location": "[parameters('location')]",
+      "type": "Microsoft.Web/sites/config",
       "apiVersion": "2015-08-01",
+      "name": "[format('{0}/{1}', variables('webSiteName'), 'connectionstrings')]",
+      "properties": {
+        "TeamContext": {
+          "value": "[format('Data Source=tcp:{0},1433;Initial Catalog={1};User Id={2}@{3};Password={4};', reference(resourceId('Microsoft.Sql/servers', variables('sqlserverName')), '2020-08-01-preview').fullyQualifiedDomainName, parameters('databaseName'), parameters('administratorLogin'), variables('sqlserverName'), parameters('administratorLoginPassword'))]",
+          "type": "SQLServer"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', variables('sqlserverName'))]",
+        "[resourceId('Microsoft.Web/sites', variables('webSiteName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "apiVersion": "2015-08-01",
+      "name": "[format('{0}/{1}', variables('webSiteName'), 'appsettings')]",
+      "properties": {
+        "CacheConnection": "[format('{0}.redis.cache.windows.net,abortConnect=false,ssl=true,password={1}', variables('cacheName'), listKeys(resourceId('Microsoft.Cache/Redis', variables('cacheName')), '2020-12-01').primaryKey)]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Cache/Redis', variables('cacheName'))]",
+        "[resourceId('Microsoft.Web/sites', variables('webSiteName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Cache/Redis",
+      "apiVersion": "2015-08-01",
+      "name": "[variables('cacheName')]",
+      "location": "[parameters('location')]",
       "tags": {
         "displayName": "cache"
       },

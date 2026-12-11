@@ -1,6 +1,13 @@
 {
-  "contentVersion": "1.0.0.0",
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "1877241538860955479"
+    }
+  },
   "parameters": {
     "storageAccountResourceGroupName": {
       "type": "string",
@@ -118,7 +125,7 @@
     }
   },
   "variables": {
-    "dataFactoryName": "[concat('HiveTransformDF', uniqueString(resourceGroup().id))]",
+    "dataFactoryName": "[format('HiveTransformDF{0}', uniqueString(resourceGroup().id))]",
     "azureStorageLinkedServiceName": "AzureStorageLinkedService",
     "ftpLinkedServiceName": "FTPLinkedService",
     "hdInsightOnDemandLinkedServiceName": "HDInsightOnDemandLinkedService",
@@ -131,284 +138,282 @@
   },
   "resources": [
     {
-      "name": "[variables('dataFactoryName')]",
-      "apiVersion": "2015-10-01",
       "type": "Microsoft.DataFactory/datafactories",
-      "location": "West US",
-      "resources": [
-        {
-          "type": "linkedservices",
-          "name": "[variables('ftpLinkedServiceName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "FtpServer",
-            "typeProperties": {
-              "host": "[parameters('ftpHost')]",
-              "port": 21,
-              "authenticationType": "Basic",
-              "username": "[parameters('ftpUser')]",
-              "password": "[parameters('ftpPassword')]",
-              "enableSsl": false,
-              "enableServerCertificateValidation": false
-            }
+      "apiVersion": "2015-10-01",
+      "name": "[variables('dataFactoryName')]",
+      "location": "West US"
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/linkedservices",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('ftpLinkedServiceName')))]",
+      "properties": {
+        "type": "FtpServer",
+        "typeProperties": {
+          "host": "[parameters('ftpHost')]",
+          "port": 21,
+          "authenticationType": "Basic",
+          "username": "[parameters('ftpUser')]",
+          "password": "[parameters('ftpPassword')]",
+          "enableSsl": false,
+          "enableServerCertificateValidation": false
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/linkedservices",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]",
+      "properties": {
+        "type": "AzureStorage",
+        "description": "Azure Storage linked service",
+        "typeProperties": {
+          "connectionString": "[format('DefaultEndpointsProtocol=https;AccountName={0};AccountKey={1}', parameters('storageAccountName'), parameters('storageAccountKey'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/linkedservices",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('hdInsightOnDemandLinkedServiceName')))]",
+      "properties": {
+        "type": "HDInsightOnDemand",
+        "typeProperties": {
+          "clusterSize": 1,
+          "version": "3.2",
+          "timeToLive": "00:05:00",
+          "osType": "windows",
+          "linkedServiceName": "[variables('azureStorageLinkedServiceName')]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/linkedservices",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('azureSqlLinkedServiceName')))]",
+      "properties": {
+        "type": "AzureSqlDatabase",
+        "description": "Azure SQL linked service",
+        "typeProperties": {
+          "connectionString": "[format('Server=tcp:{0}.database.windows.net,1433;Database={1};User ID={2};Password={3};Trusted_Connection=False;Encrypt=True;Connection Timeout=30', parameters('sqlServerName'), parameters('sqlDatabaseName'), parameters('sqlServerUserName'), parameters('sqlServerPassword'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datasets",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('ftpDatasetName')))]",
+      "properties": {
+        "type": "FileShare",
+        "linkedServiceName": "[variables('ftpLinkedServiceName')]",
+        "typeProperties": {
+          "folderPath": "[parameters('ftpFolderName')]",
+          "fileName": "[parameters('ftpFileName')]"
+        },
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
+        },
+        "external": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('ftpLinkedServiceName')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datasets",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('blobInputDatasetName')))]",
+      "properties": {
+        "type": "AzureBlob",
+        "linkedServiceName": "[variables('azureStorageLinkedServiceName')]",
+        "typeProperties": {
+          "fileName": "[parameters('inputBlobName')]",
+          "folderPath": "[format('{0}/{1}', parameters('blobContainer'), parameters('inputBlobFolder'))]"
+        },
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datasets",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('blobOutputDatasetName')))]",
+      "properties": {
+        "type": "AzureBlob",
+        "linkedServiceName": "[variables('azureStorageLinkedServiceName')]",
+        "typeProperties": {
+          "folderPath": "[format('{0}/{1}', parameters('blobContainer'), parameters('outputBlobFolder'))]",
+          "format": {
+            "type": "TextFormat",
+            "columnDelimiter": ","
           }
         },
-        {
-          "type": "linkedservices",
-          "name": "[variables('azureStorageLinkedServiceName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "AzureStorage",
-            "description": "Azure Storage linked service",
-            "typeProperties": {
-              "connectionString": "[concat('DefaultEndpointsProtocol=https;AccountName=',parameters('storageAccountName'),';AccountKey=',parameters('storageAccountKey'))]"
-            }
-          }
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datasets",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('sqlDatasetName')))]",
+      "properties": {
+        "type": "AzureSqlTable",
+        "linkedServiceName": "[variables('azureSqlLinkedServiceName')]",
+        "typeProperties": {
+          "tableName": "[parameters('targetSQLTable')]"
         },
-        {
-          "type": "linkedservices",
-          "name": "[variables('hdInsightOnDemandLinkedServiceName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "HDInsightOnDemand",
-            "typeProperties": {
-              "clusterSize": 1,
-              "version": "3.2",
-              "timeToLive": "00:05:00",
-              "osType": "windows",
-              "linkedServiceName": "[variables('azureStorageLinkedServiceName')]"
-            }
-          }
+        "availability": {
+          "frequency": "Day",
+          "interval": 1
         },
-        {
-          "type": "linkedservices",
-          "name": "[variables('azureSqlLinkedServiceName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "AzureSqlDatabase",
-            "description": "Azure SQL linked service",
+        "policy": {}
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('azureSqlLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.DataFactory/datafactories/datapipelines",
+      "apiVersion": "2015-10-01",
+      "name": "[format('{0}/{1}', variables('dataFactoryName'), format('{0}', variables('pipelineName')))]",
+      "properties": {
+        "description": "Pipeline that copies data from an FTP server to Azure Blobs, invokes a hive script on an on-demand HDInsightcluster to transform the data",
+        "activities": [
+          {
+            "type": "Copy",
+            "name": "FTPToBlobCopy",
             "typeProperties": {
-              "connectionString": "[concat('Server=tcp:',parameters('sqlServerName'),'.database.windows.net,1433;Database=', parameters('sqlDatabaseName'), ';User ID=',parameters('sqlServerUserName'),';Password=',parameters('sqlServerPassword'),';Trusted_Connection=False;Encrypt=True;Connection Timeout=30')]"
-            }
-          }
-        },
-        {
-          "type": "datasets",
-          "name": "[variables('ftpDatasetName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('ftpLinkedServiceName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "FileShare",
-            "linkedServiceName": "[variables('ftpLinkedServiceName')]",
-            "typeProperties": {
-              "folderPath": "[parameters('ftpFolderName')]",
-              "fileName": "[parameters('ftpFileName')]"
-            },
-            "availability": {
-              "frequency": "Day",
-              "interval": 1
-            },
-            "external": true
-          }
-        },
-        {
-          "type": "datasets",
-          "name": "[variables('blobInputDatasetName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "AzureBlob",
-            "linkedServiceName": "[variables('azureStorageLinkedServiceName')]",
-            "typeProperties": {
-              "fileName": "[parameters('inputBlobName')]",
-              "folderPath": "[concat(parameters('blobContainer'), '/', parameters('inputBlobFolder'))]"
-            },
-            "availability": {
-              "frequency": "Day",
-              "interval": 1
-            }
-          }
-        },
-        {
-          "type": "datasets",
-          "name": "[variables('blobOutputDatasetName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "AzureBlob",
-            "linkedServiceName": "[variables('azureStorageLinkedServiceName')]",
-            "typeProperties": {
-              "folderPath": "[concat(parameters('blobContainer'), '/', parameters('outputBlobFolder'))]",
-              "format": {
-                "type": "TextFormat",
-                "columnDelimiter": ","
+              "source": {
+                "type": "FileSystemSource",
+                "recursive": false
+              },
+              "sink": {
+                "type": "BlobSink",
+                "copyBehavior": "PreserveHierarchy",
+                "writeBatchSize": 0,
+                "writeBatchTimeout": "00:00:00"
               }
             },
-            "availability": {
-              "frequency": "Day",
-              "interval": 1
-            }
-          }
-        },
-        {
-          "type": "datasets",
-          "name": "[variables('sqlDatasetName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('azureSqlLinkedServiceName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "type": "AzureSqlTable",
-            "linkedServiceName": "[variables('azureSqlLinkedServiceName')]",
-            "typeProperties": {
-              "tableName": "[parameters('targetSQLTable')]"
-            },
-            "availability": {
-              "frequency": "Day",
-              "interval": 1
-            },
-            "policy": {}
-          }
-        },
-        {
-          "type": "datapipelines",
-          "name": "[variables('pipelineName')]",
-          "dependsOn": [
-            "[variables('dataFactoryName')]",
-            "[variables('azureStorageLinkedServiceName')]",
-            "[variables('hdInsightOnDemandLinkedServiceName')]",
-            "[variables('ftpLinkedServiceName')]",
-            "[variables('azureSqlLinkedServiceName')]",
-            "[variables('ftpDatasetName')]",
-            "[variables('blobInputDatasetName')]",
-            "[variables('blobOutputDatasetName')]",
-            "[variables('sqlDatasetName')]"
-          ],
-          "apiVersion": "2015-10-01",
-          "properties": {
-            "description": "Pipeline that copies data from an FTP server to Azure Blobs, invokes a hive script on an on-demand HDInsightcluster to transform the data",
-            "activities": [
+            "inputs": [
               {
-                "type": "Copy",
-                "name": "FTPToBlobCopy",
-                "typeProperties": {
-                  "source": {
-                    "type": "FileSystemSource",
-                    "recursive": false
-                  },
-                  "sink": {
-                    "type": "BlobSink",
-                    "copyBehavior": "PreserveHierarchy",
-                    "writeBatchSize": 0,
-                    "writeBatchTimeout": "00:00:00"
-                  }
-                },
-                "inputs": [
-                  {
-                    "name": "[variables('ftpDatasetName')]"
-                  }
-                ],
-                "outputs": [
-                  {
-                    "name": "[variables('blobInputDatasetName')]"
-                  }
-                ],
-                "policy": {
-                  "concurrency": 1,
-                  "executionPriorityOrder": "NewestFirst",
-                  "retry": 1,
-                  "timeout": "00:05:00"
-                }
-              },
-              {
-                "type": "HDInsightHive",
-                "typeProperties": {
-                  "scriptPath": "[concat(parameters('blobContainer'), '/', parameters('hiveScriptFolder'), '/', parameters('hiveScriptFile'))]",
-                  "scriptLinkedService": "[variables('azureStorageLinkedServiceName')]",
-                  "defines": {
-                    "inputtable": "[concat(replace(reference(resourceId(parameters('storageAccountResourceGroupName'), 'Microsoft.Storage/storageAccounts/', parameters('storageAccountName')), '2016-01-01').primaryEndpoints.blob, 'https://', concat('wasb://', parameters('blobContainer'), '@')), parameters('inputBlobFolder'))]",
-                    "outputtable": "[concat(replace(reference(resourceId(parameters('storageAccountResourceGroupName'), 'Microsoft.Storage/storageAccounts/', parameters('storageAccountName')), '2016-01-01').primaryEndpoints.blob, 'https://', concat('wasb://', parameters('blobContainer'), '@')), parameters('outputBlobFolder'))]"
-                  }
-                },
-                "inputs": [
-                  {
-                    "name": "[variables('blobInputDatasetName')]"
-                  }
-                ],
-                "outputs": [
-                  {
-                    "name": "[variables('blobOutputDatasetName')]"
-                  }
-                ],
-                "policy": {
-                  "concurrency": 1,
-                  "retry": 2
-                },
-                "name": "RunSampleHiveActivity",
-                "linkedServiceName": "[variables('hdInsightOnDemandLinkedServiceName')]"
-              },
-              {
-                "type": "Copy",
-                "typeProperties": {
-                  "source": {
-                    "type": "BlobSource"
-                  },
-                  "sink": {
-                    "type": "SqlSink",
-                    "writeBatchSize": 0,
-                    "writeBatchTimeout": "00:00:00"
-                  }
-                },
-                "inputs": [
-                  {
-                    "name": "[variables('blobOutputDatasetName')]"
-                  }
-                ],
-                "outputs": [
-                  {
-                    "name": "[variables('sqlDatasetName')]"
-                  }
-                ],
-                "policy": {
-                  "timeout": "1.00:00:00",
-                  "concurrency": 1,
-                  "executionPriorityOrder": "NewestFirst",
-                  "style": "StartOfInterval",
-                  "retry": 3,
-                  "longRetry": 0,
-                  "longRetryInterval": "00:00:00"
-                },
-                "name": "BlobToSqlCopy"
+                "name": "[variables('ftpDatasetName')]"
               }
             ],
-            "start": "2015-10-01T00:00:00Z",
-            "end": "2015-10-02T00:00:00Z",
-            "isPaused": false
+            "outputs": [
+              {
+                "name": "[variables('blobInputDatasetName')]"
+              }
+            ],
+            "policy": {
+              "concurrency": 1,
+              "executionPriorityOrder": "NewestFirst",
+              "retry": 1,
+              "timeout": "00:05:00"
+            }
+          },
+          {
+            "type": "HDInsightHive",
+            "typeProperties": {
+              "scriptPath": "[format('{0}/{1}/{2}', parameters('blobContainer'), parameters('hiveScriptFolder'), parameters('hiveScriptFile'))]",
+              "scriptLinkedService": "[variables('azureStorageLinkedServiceName')]",
+              "defines": {
+                "inputtable": "[concat(replace(reference(resourceId(parameters('storageAccountResourceGroupName'), 'Microsoft.Storage/storageAccounts/', parameters('storageAccountName')), '2016-01-01').primaryEndpoints.blob, 'https://', format('wasb://{0}@', parameters('blobContainer'))), parameters('inputBlobFolder'))]",
+                "outputtable": "[concat(replace(reference(resourceId(parameters('storageAccountResourceGroupName'), 'Microsoft.Storage/storageAccounts/', parameters('storageAccountName')), '2016-01-01').primaryEndpoints.blob, 'https://', format('wasb://{0}@', parameters('blobContainer'))), parameters('outputBlobFolder'))]"
+              }
+            },
+            "inputs": [
+              {
+                "name": "[variables('blobInputDatasetName')]"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "[variables('blobOutputDatasetName')]"
+              }
+            ],
+            "policy": {
+              "concurrency": 1,
+              "retry": 2
+            },
+            "name": "RunSampleHiveActivity",
+            "linkedServiceName": "[variables('hdInsightOnDemandLinkedServiceName')]"
+          },
+          {
+            "type": "Copy",
+            "typeProperties": {
+              "source": {
+                "type": "BlobSource"
+              },
+              "sink": {
+                "type": "SqlSink",
+                "writeBatchSize": 0,
+                "writeBatchTimeout": "00:00:00"
+              }
+            },
+            "inputs": [
+              {
+                "name": "[variables('blobOutputDatasetName')]"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "[variables('sqlDatasetName')]"
+              }
+            ],
+            "policy": {
+              "timeout": "1.00:00:00",
+              "concurrency": 1,
+              "executionPriorityOrder": "NewestFirst",
+              "style": "StartOfInterval",
+              "retry": 3,
+              "longRetry": 0,
+              "longRetryInterval": "00:00:00"
+            },
+            "name": "BlobToSqlCopy"
           }
-        }
+        ],
+        "start": "2015-10-01T00:00:00Z",
+        "end": "2015-10-02T00:00:00Z",
+        "isPaused": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('azureSqlLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('azureStorageLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/datasets', variables('dataFactoryName'), format('{0}', variables('blobInputDatasetName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/datasets', variables('dataFactoryName'), format('{0}', variables('blobOutputDatasetName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories', variables('dataFactoryName'))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/datasets', variables('dataFactoryName'), format('{0}', variables('ftpDatasetName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('ftpLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/linkedservices', variables('dataFactoryName'), format('{0}', variables('hdInsightOnDemandLinkedServiceName')))]",
+        "[resourceId('Microsoft.DataFactory/datafactories/datasets', variables('dataFactoryName'), format('{0}', variables('sqlDatasetName')))]"
       ]
     }
   ]

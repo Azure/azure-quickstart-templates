@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: aci-sftp-files-existing-storage
 languages:
+- bicep
 - json
 ---
 # On-demand SFTP Server using an existing storage account
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.containerinstance/aci-sftp-files-existing-storage/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.containerinstance/aci-sftp-files-existing-storage/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.containerinstance/aci-sftp-files-existing-storage/PublicDeployment.svg)
