@@ -2,14 +2,11 @@
 # validate-samples.yml
 #
 # Validates every changed Azure Quickstart Template sample folder in a PR or
-# push to master. Opted-in Bicep migrations use the read-only equivalence
-# workflow instead of normal sample validation; no Azure DevOps scripts are called.
+# push to master.  Uses only bash + jq; no Azure DevOps scripts are called.
 #
 # Jobs
 #   1. detect_changed_samples  – finds which sample folders were touched
-#   2. verify_bicep_migrations – proves opted-in conversions against the PR base
-#   3. select_validation_samples – excludes only proven conversion-only samples
-#   4. validate_samples        – matrix job for all remaining sample folders
+#   2. validate_samples        – matrix job; one runner per sample folder
 #   (Summarization is handled by the separate summarize-pr.yml workflow)
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -19,7 +16,6 @@ on:
   pull_request:
     branches:
       - master
-    types: [opened, synchronize, reopened, edited]
   push:
     branches:
       - master
@@ -38,7 +34,6 @@ jobs:
 
     outputs:
       samples_json: ${{ steps.detect.outputs.samples_json }}
-      migration_requested: ${{ steps.detect.outputs.migration_requested }}
 
     steps:
       - name: Checkout repository (full history)
@@ -49,16 +44,8 @@ jobs:
       - name: Detect changed sample folders
         id: detect
         shell: bash
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -euo pipefail
-
-          migration_requested=false
-          if [[ "${{ github.event_name }}" == "pull_request" && "$PR_TITLE" == "[Bicep Migration] "* ]]; then
-            migration_requested=true
-          fi
-          echo "migration_requested=$migration_requested" >> "$GITHUB_OUTPUT"
 
           # ── 1. Compute the list of changed files ──────────────────────────
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
@@ -148,39 +135,6 @@ jobs:
           # Expose as a job output (must be a single line)
           echo "samples_json=${JSON_ARRAY}" >> "$GITHUB_OUTPUT"
 
-  verify_bicep_migrations:
-    name: Verify Bicep migration equivalence
-    needs: detect_changed_samples
-    if: >-
-      github.event_name == 'pull_request' &&
-      needs.detect_changed_samples.outputs.migration_requested == 'true' &&
-      needs.detect_changed_samples.outputs.samples_json != '[]'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/bicep-conversion-equivalence.yml
-
-  select_validation_samples:
-    name: Exclude proven Bicep conversions
-    runs-on: ubuntu-latest
-    needs: [detect_changed_samples, verify_bicep_migrations]
-    if: >-
-      always() &&
-      needs.detect_changed_samples.result == 'success' &&
-      (needs.verify_bicep_migrations.result == 'success' || needs.verify_bicep_migrations.result == 'skipped')
-    outputs:
-      samples_json: ${{ steps.select.outputs.samples_json }}
-    steps:
-      - name: Select samples requiring normal contribution validation
-        id: select
-        env:
-          CHANGED_SAMPLES: ${{ needs.detect_changed_samples.outputs.samples_json }}
-          VERIFIED_SAMPLES: ${{ needs.verify_bicep_migrations.outputs.verified_samples || '[]' }}
-        run: |
-          set -euo pipefail
-          remaining=$(jq -cn --argjson changed "$CHANGED_SAMPLES" --argjson verified "$VERIFIED_SAMPLES" '$changed - $verified')
-          echo "samples_json=$remaining" >> "$GITHUB_OUTPUT"
-          echo "Conversion-only samples excluded after passing equivalence: $VERIFIED_SAMPLES" >> "$GITHUB_STEP_SUMMARY"
-
   # ============================================================================
   # JOB 2 – validate_samples
   #
@@ -190,20 +144,17 @@ jobs:
   validate_samples:
     name: Validate – ${{ matrix.sample }}
     runs-on: ubuntu-latest
-    needs: select_validation_samples
+    needs: detect_changed_samples
     permissions:
       pull-requests: read
 
     # Skip the whole job when nothing changed
-    if: >-
-      always() &&
-      needs.select_validation_samples.result == 'success' &&
-      needs.select_validation_samples.outputs.samples_json != '[]'
+    if: needs.detect_changed_samples.outputs.samples_json != '[]'
 
     strategy:
       fail-fast: false
       matrix:
-        sample: ${{ fromJson(needs.select_validation_samples.outputs.samples_json) }}
+        sample: ${{ fromJson(needs.detect_changed_samples.outputs.samples_json) }}
 
     steps:
       # ── (0) Safeguard ────────────────────────────────────────────────────────
@@ -970,7 +921,7 @@ jobs:
   validate-samples-results:
     name: validate-samples-results
     runs-on: ubuntu-latest
-    needs: [detect_changed_samples, verify_bicep_migrations, select_validation_samples, validate_samples]
+    needs: [detect_changed_samples, validate_samples]
     if: always()
     steps:
       - name: Aggregate matrix outcome
@@ -978,12 +929,10 @@ jobs:
         run: |
           set -euo pipefail
           detect='${{ needs.detect_changed_samples.result }}'
-          migration='${{ needs.verify_bicep_migrations.result }}'
-          selection='${{ needs.select_validation_samples.result }}'
           matrix='${{ needs.validate_samples.result }}'
           echo "detect_changed_samples=${detect}"
           echo "validate_samples=${matrix}"
-          for r in "${detect}" "${migration}" "${selection}" "${matrix}"; do
+          for r in "${detect}" "${matrix}"; do
             case "${r}" in
               success|skipped) ;;
               *)
