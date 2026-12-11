@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-  "contentVersion": "1.0.0.1",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "15340557181533220647"
+    }
+  },
   "parameters": {
     "managedInstanceName": {
       "type": "string",
@@ -122,7 +129,7 @@
       "defaultValue": "[concat('sqlmisa', uniqueString(resourceGroup().id))]",
       "metadata": {
         "description": "Enter the name of storage account"
-      }      
+      }
     },
     "eventhubAuthorizationRuleName": {
       "type": "string",
@@ -147,8 +154,8 @@
     }
   },
   "variables": {
-    "networkSecurityGroupName": "[concat('SQLMI-', parameters('managedInstanceName'), '-NSG')]",
-    "routeTableName": "[concat('SQLMI-', parameters('managedInstanceName'), '-Route-Table')]"
+    "networkSecurityGroupName": "[format('SQLMI-{0}-NSG', parameters('managedInstanceName'))]",
+    "routeTableName": "[format('SQLMI-{0}-Route-Table', parameters('managedInstanceName'))]"
   },
   "resources": [
     {
@@ -231,10 +238,6 @@
       "apiVersion": "2020-06-01",
       "name": "[parameters('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[variables('routeTableName')]",
-        "[variables('networkSecurityGroupName')]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -263,7 +266,11 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]",
+        "[resourceId('Microsoft.Network/routeTables', variables('routeTableName'))]"
+      ]
     },
     {
       "type": "Microsoft.Sql/managedInstances",
@@ -276,9 +283,6 @@
       "identity": {
         "type": "SystemAssigned"
       },
-      "dependsOn": [
-        "[parameters('virtualNetworkName')]"
-      ],
       "properties": {
         "administratorLogin": "[parameters('administratorLogin')]",
         "administratorLoginPassword": "[parameters('administratorLoginPassword')]",
@@ -286,27 +290,28 @@
         "storageSizeInGB": "[parameters('storageSizeInGB')]",
         "vCores": "[parameters('vCores')]",
         "licenseType": "[parameters('licenseType')]"
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+      ]
     },
     {
+      "type": "Microsoft.EventHub/namespaces",
       "apiVersion": "2018-01-01-preview",
       "name": "[parameters('eventHubNamespaceName')]",
-      "type": "Microsoft.EventHub/namespaces",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard",
         "tier": "Standard"
       },
-      "properties": {},
-      "resources": [
-        {
-          "apiVersion": "2021-01-01-preview",
-          "name": "[parameters('eventHubName')]",
-          "type": "eventhubs",
-          "dependsOn": [
-            "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]"
-          ]
-        }
+      "properties": {}
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces/eventhubs",
+      "apiVersion": "2021-01-01-preview",
+      "name": "[format('{0}/{1}', parameters('eventHubNamespaceName'), format('{0}', parameters('eventHubName')))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]"
       ]
     },
     {
@@ -338,16 +343,10 @@
       }
     },
     {
-      "scope": "[concat('Microsoft.sql/managedInstances/', parameters('managedInstanceName'))]",
-      "type": "Microsoft.Insights/diagnosticSettings",
+      "type": "microsoft.insights/diagnosticSettings",
       "apiVersion": "2017-05-01-preview",
+      "scope": "[resourceId('Microsoft.Sql/managedInstances', parameters('managedInstanceName'))]",
       "name": "[parameters('diagnosticSettingName')]",
-      "dependsOn": [
-        "[parameters('managedInstanceName')]",
-        "[parameters('storageAccountName')]",
-        "[parameters('logAnalyticsWorkspaceName')]",
-        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]"
-      ],
       "properties": {
         "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
         "storageAccountId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
@@ -367,7 +366,13 @@
             "enabled": true
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]",
+        "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
+        "[resourceId('Microsoft.Sql/managedInstances', parameters('managedInstanceName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+      ]
     }
   ]
 }

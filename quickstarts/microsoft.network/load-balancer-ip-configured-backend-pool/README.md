@@ -6,9 +6,18 @@ products:
 - azure-resource-manager
 urlFragment: load-balancer-ip-configured-backend-pool
 languages:
+- bicep
 - json
 ---
 # Standard Load Balancer with Backend Pool by IP Addresses
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/load-balancer-ip-configured-backend-pool/BicepVersion.svg)
+
 ![Azure Public Last Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/load-balancer-ip-configured-backend-pool/PublicLastTestDate.svg)
 ![Azure Public Last Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/load-balancer-ip-configured-backend-pool/PublicDeployment.svg)
 

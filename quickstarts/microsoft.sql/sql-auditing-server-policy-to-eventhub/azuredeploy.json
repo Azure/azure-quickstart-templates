@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "9409992221917550671"
+    }
+  },
   "parameters": {
     "sqlServerName": {
       "type": "string",
@@ -53,7 +60,7 @@
       "type": "bool",
       "defaultValue": false,
       "metadata": {
-          "description": "Enable Auditing of Microsoft support operations (DevOps)"
+        "description": "Enable Auditing of Microsoft support operations (DevOps)"
       }
     }
   },
@@ -62,31 +69,29 @@
   },
   "resources": [
     {
+      "type": "Microsoft.EventHub/namespaces",
       "apiVersion": "2018-01-01-preview",
       "name": "[parameters('eventHubNamespaceName')]",
-      "type": "Microsoft.EventHub/namespaces",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard",
         "tier": "Standard"
       },
-      "properties": {},
-      "resources": [
-        {
-          "apiVersion": "2017-04-01",
-          "name": "[parameters('eventHubName')]",
-          "type": "eventhubs",
-          "dependsOn": [
-            "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]"
-          ]
-        }
+      "properties": {}
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces/eventhubs",
+      "apiVersion": "2017-04-01",
+      "name": "[format('{0}/{1}', parameters('eventHubNamespaceName'), format('{0}', parameters('eventHubName')))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]"
       ]
     },
     {
       "type": "Microsoft.Sql/servers",
       "apiVersion": "2019-06-01-preview",
-      "location": "[parameters('location')]",
       "name": "[parameters('sqlServerName')]",
+      "location": "[parameters('location')]",
       "properties": {
         "administratorLogin": "[parameters('sqlAdministratorLogin')]",
         "administratorLoginPassword": "[parameters('sqlAdministratorLoginPassword')]",
@@ -94,71 +99,75 @@
       },
       "tags": {
         "DisplayName": "[parameters('sqlServerName')]"
+      }
+    },
+    {
+      "type": "Microsoft.Sql/servers/databases",
+      "apiVersion": "2019-06-01-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerName'), 'master')]",
+      "location": "[parameters('location')]",
+      "properties": {},
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Sql/servers/databases/providers/diagnosticSettings",
+      "apiVersion": "2017-05-01-preview",
+      "name": "[format('{0}/master/microsoft.insights/{1}', parameters('sqlServerName'), variables('diagnosticSettingsName'))]",
+      "properties": {
+        "name": "[variables('diagnosticSettingsName')]",
+        "eventHubAuthorizationRuleId": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', parameters('eventHubNamespaceName'), parameters('eventhubAuthorizationRuleName'))]",
+        "eventHubName": "[parameters('eventHubName')]",
+        "logs": [
+          {
+            "category": "SQLSecurityAuditEvents",
+            "enabled": true,
+            "retentionPolicy": {
+              "days": 0,
+              "enabled": false
+            }
+          },
+          {
+            "condition": "[parameters('isMSDevopsAuditEnabled')]",
+            "category": "DevOpsOperationsAudit",
+            "enabled": true,
+            "retentionPolicy": {
+              "days": 0,
+              "enabled": false
+            }
+          }
+        ]
       },
-      "resources": [
-        {
-          "type": "databases",
-          "apiVersion": "2019-06-01-preview",
-          "location": "[parameters('location')]",
-          "dependsOn": ["[parameters('sqlServerName')]"],
-          "name": "master",
-          "properties": {}
-        },
-        {
-          "type": "databases/providers/diagnosticSettings",
-          "name": "[concat('master/microsoft.insights/',variables('diagnosticSettingsName'))]",
-          "dependsOn": [
-            "[parameters('sqlServerName')]",
-            "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]",         
-            "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerName'), 'master')]"
-          ],
-          "apiVersion": "2017-05-01-preview",
-          "properties": {
-            "name": "[variables('diagnosticSettingsName')]",
-            "eventHubAuthorizationRuleId": "[resourceId('Microsoft.EventHub/namespaces/authorizationRules', parameters('eventHubNamespaceName'), parameters('eventhubAuthorizationRuleName'))]",
-            "eventHubName": "[parameters('eventHubName')]",
-            "logs": [
-              {
-                "category": "SQLSecurityAuditEvents",
-                "enabled": true,
-                "retentionPolicy": {
-                  "days": 0,
-                  "enabled": false
-                }
-              },
-              {
-                "condition": "[parameters('isMSDevopsAuditEnabled')]",
-                "category": "DevOpsOperationsAudit",
-                "enabled": true,
-                "retentionPolicy": {
-                  "days": 0,
-                  "enabled": false
-                }
-              }
-            ]
-          }
-        },
-        {
-          "apiVersion": "2017-03-01-preview",
-          "type": "auditingSettings",
-          "name": "DefaultAuditingSettings",
-          "dependsOn": ["[parameters('sqlServerName')]"],
-          "properties": {
-            "State": "Enabled",
-            "isAzureMonitorTargetEnabled": true
-          }
-        },
-        {
-          "condition": "[parameters('isMSDevopsAuditEnabled')]",
-          "type": "devOpsAuditingSettings",
-          "apiVersion": "2020-08-01-preview",
-          "name": "Default",
-          "dependsOn": ["[parameters('sqlServerName')]"],
-          "properties": {
-            "State": "Enabled",
-            "isAzureMonitorTargetEnabled": true
-          }
-        }
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespaceName'))]",
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerName'))]",
+        "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerName'), 'master')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Sql/servers/auditingSettings",
+      "apiVersion": "2017-03-01-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerName'), 'DefaultAuditingSettings')]",
+      "properties": {
+        "State": "Enabled",
+        "isAzureMonitorTargetEnabled": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerName'))]"
+      ]
+    },
+    {
+      "condition": "[parameters('isMSDevopsAuditEnabled')]",
+      "type": "Microsoft.Sql/servers/devOpsAuditingSettings",
+      "apiVersion": "2020-08-01-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerName'), 'Default')]",
+      "properties": {
+        "State": "Enabled",
+        "isAzureMonitorTargetEnabled": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Sql/servers', parameters('sqlServerName'))]"
       ]
     }
   ]

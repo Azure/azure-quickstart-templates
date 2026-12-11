@@ -6,9 +6,17 @@ products:
 - azure-resource-manager
 urlFragment: virtual-wan-with-all-gateways
 languages:
+- bicep
 - json
 ---
 # Azure Virtual WAN (vWAN) Multi-Hub Deployment
+
+> **Bicep migration:** This sample was converted from ARM JSON to Bicep with
+> equivalence checks, but was not deployment-validated as part of the migration.
+> Pre-existing issues may remain; this conversion does not confirm that the
+> sample deploys successfully.
+
+![Bicep Version](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/virtual-wan-with-all-gateways/BicepVersion.svg)
 
 ![Azure Public Test Date](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/virtual-wan-with-all-gateways/PublicLastTestDate.svg)
 ![Azure Public Test Result](https://azurequickstartsservice.blob.core.windows.net/badges/quickstarts/microsoft.network/virtual-wan-with-all-gateways/PublicDeployment.svg)

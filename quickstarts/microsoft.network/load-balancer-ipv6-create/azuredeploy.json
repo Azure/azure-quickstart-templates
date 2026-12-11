@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "6340409193002774944"
+    }
+  },
   "parameters": {
     "adminUsername": {
       "type": "string",
@@ -22,14 +29,14 @@
     },
     "vmSize": {
       "type": "string",
-      "defaultValue":"Standard_D2s_v3",
+      "defaultValue": "Standard_D2s_v3",
       "metadata": {
         "description": "Default VM size"
       }
     },
     "location": {
       "type": "string",
-      "defaultValue":"[resourceGroup().location]",
+      "defaultValue": "[resourceGroup().location]",
       "metadata": {
         "description": "Default VM size"
       }
@@ -42,8 +49,8 @@
     }
   },
   "variables": {
-    "vmNamePrefix": "myIPv6VM",
-    "nicNamePrefix": "IPv6Nic",
+    "vmNamePrefix_var": "myIPv6VM",
+    "nicNamePrefix_var": "IPv6Nic",
     "availabilitySetName": "myIPv6AvSet",
     "addressPrefix": "10.0.0.0/16",
     "subnetName": "myIPv4Subnet",
@@ -57,30 +64,30 @@
     "ipv4PublicIPAddressType": "Dynamic",
     "ipv6PublicIPAddressType": "Dynamic",
     "lbName": "myIPv4IPv6LB",
-    "ipv6FrontEndIPConfigID": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',variables('lbName'),'LoadBalancerFrontEndIPv6')]",
-    "ipv4LbBackendPoolID": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',variables('lbName'),'BackendPoolIPv4')]",
-    "ipv6LbBackendPoolID": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools',variables('lbName'),'BackendPoolIPv6')]",
+    "ipv6FrontEndIPConfigID": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', variables('lbName'), 'LoadBalancerFrontEndIPv6')]",
+    "ipv4LbBackendPoolID": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', variables('lbName'), 'BackendPoolIPv4')]",
+    "ipv6LbBackendPoolID": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', variables('lbName'), 'BackendPoolIPv6')]",
     "ipv4ipv6lbProbeName": "tcpProbeIPv4IPv6",
-    "ipv4ipv6lbProbeID": "[resourceId('Microsoft.Network/loadBalancers/probes',variables('lbName'), variables('ipv4ipv6lbProbeName'))]",
-    "networkSecurityGroupName": "[concat(variables('subnetName'), '-nsg')]"
+    "ipv4ipv6lbProbeID": "[resourceId('Microsoft.Network/loadBalancers/probes', variables('lbName'), variables('ipv4ipv6lbProbeName'))]",
+    "networkSecurityGroupName": "[format('{0}-nsg', variables('subnetName'))]"
   },
   "resources": [
     {
       "type": "Microsoft.Compute/availabilitySets",
-      "name": "[variables('availabilitySetName')]",
       "apiVersion": "2020-12-01",
+      "name": "[variables('availabilitySetName')]",
       "location": "[parameters('location')]",
       "properties": {
         "platformFaultDomainCount": 2,
         "platformUpdateDomainCount": 2
       },
-      "sku":{
-        "name":"Aligned"
+      "sku": {
+        "name": "Aligned"
       }
     },
     {
-      "apiVersion": "2016-03-30",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2016-03-30",
       "name": "[variables('ipv4PublicIPAddressName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -92,8 +99,8 @@
       }
     },
     {
-      "apiVersion": "2016-03-30",
       "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2016-03-30",
       "name": "[variables('ipv6PublicIPAddressName')]",
       "location": "[parameters('location')]",
       "properties": {
@@ -105,7 +112,6 @@
       }
     },
     {
-      "comments": "Simple Network Security Group for subnet [variables('subnetName')]",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2019-08-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -113,13 +119,10 @@
       "properties": {}
     },
     {
-      "apiVersion": "2016-03-30",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2016-03-30",
       "name": "[variables('vnetName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
       "properties": {
         "addressSpace": {
           "addressPrefixes": [
@@ -137,21 +140,20 @@
             }
           }
         ]
-      }
-    },
-    {
-      "apiVersion": "2018-01-01",
-      "type": "Microsoft.Network/networkInterfaces",
-      "name": "[concat(variables('nicNamePrefix'), copyindex())]",
-      "location": "[parameters('location')]",
-      "copy": {
-        "name": "nicLoop",
-        "count": "[variables('numberOfInstances')]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]",
-        "[resourceId('Microsoft.Network/loadBalancers', variables('lbName'))]"
-      ],
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "nicNamePrefix",
+        "count": "[length(range(0, variables('numberOfInstances')))]"
+      },
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2018-01-01",
+      "name": "[concat(variables('nicNamePrefix_var'), range(0, variables('numberOfInstances'))[copyIndex()])]",
+      "location": "[parameters('location')]",
       "properties": {
         "ipConfigurations": [
           {
@@ -160,7 +162,7 @@
               "privateIPAddressVersion": "IPv4",
               "privateIPAllocationMethod": "[variables('ipv4PrivateIPAddressType')]",
               "subnet": {
-                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets',variables('vnetName'), variables('subnetName'))]"
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), variables('subnetName'))]"
               },
               "loadBalancerBackendAddressPools": [
                 {
@@ -169,7 +171,7 @@
               ],
               "loadBalancerInboundNatRules": [
                 {
-                  "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatRules',variables('lbName'),concat('RDP-VM', copyindex()))]"
+                  "id": "[resourceId('Microsoft.Network/loadBalancers/inboundNatRules', variables('lbName'), format('RDP-VM{0}', range(0, variables('numberOfInstances'))[copyIndex()]))]"
                 }
               ]
             }
@@ -187,24 +189,24 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', variables('lbName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ]
     },
     {
+      "type": "Microsoft.Network/loadBalancers",
       "apiVersion": "2016-03-30",
       "name": "[variables('lbName')]",
-      "type": "Microsoft.Network/loadBalancers",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipv4PublicIPAddressName'))]",
-        "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipv6PublicIPAddressName'))]"
-      ],
       "properties": {
         "frontendIPConfigurations": [
           {
             "name": "LoadBalancerFrontEndIPv4",
             "properties": {
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',variables('ipv4PublicIPAddressName'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipv4PublicIPAddressName'))]"
               }
             }
           },
@@ -212,7 +214,7 @@
             "name": "LoadBalancerFrontEndIPv6",
             "properties": {
               "publicIPAddress": {
-                "id": "[resourceId('Microsoft.Network/publicIPAddresses',variables('ipv6PublicIPAddressName'))]"
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipv6PublicIPAddressName'))]"
               }
             }
           }
@@ -230,7 +232,7 @@
             "name": "RDP-VM0",
             "properties": {
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',variables('lbName'),'LoadBalancerFrontEndIPv4')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', variables('lbName'), 'LoadBalancerFrontEndIPv4')]"
               },
               "protocol": "Tcp",
               "frontendPort": 50001,
@@ -242,7 +244,7 @@
             "name": "RDP-VM1",
             "properties": {
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',variables('lbName'),'LoadBalancerFrontEndIPv4')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', variables('lbName'), 'LoadBalancerFrontEndIPv4')]"
               },
               "protocol": "Tcp",
               "frontendPort": 50002,
@@ -256,7 +258,7 @@
             "name": "LBRuleIPv4",
             "properties": {
               "frontendIPConfiguration": {
-                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations',variables('lbName'),'LoadBalancerFrontEndIPv4')]"
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', variables('lbName'), 'LoadBalancerFrontEndIPv4')]"
               },
               "backendAddressPool": {
                 "id": "[variables('ipv4LbBackendPoolID')]"
@@ -300,30 +302,30 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipv4PublicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('ipv6PublicIPAddressName'))]"
+      ]
     },
     {
-      "apiVersion": "2020-12-01",
-      "type": "Microsoft.Compute/virtualMachines",
-      "name": "[concat(variables('vmNamePrefix'), copyindex())]",
       "copy": {
-        "name": "virtualMachineLoop",
-        "count": "[variables('numberOfInstances')]"
+        "name": "vmNamePrefix",
+        "count": "[length(range(0, variables('numberOfInstances')))]"
       },
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2020-12-01",
+      "name": "[concat(variables('vmNamePrefix_var'), range(0, variables('numberOfInstances'))[copyIndex()])]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/networkInterfaces/',concat(variables('nicNamePrefix'),copyindex()))]",
-        "[resourceId('Microsoft.Compute/availabilitySets', variables('availabilitySetName'))]"
-      ],
       "properties": {
         "availabilitySet": {
-          "id": "[resourceId('Microsoft.Compute/availabilitySets',variables('availabilitySetName'))]"
+          "id": "[resourceId('Microsoft.Compute/availabilitySets', variables('availabilitySetName'))]"
         },
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
         },
         "osProfile": {
-          "computerName": "[concat(variables('vmNamePrefix'), copyIndex())]",
+          "computerName": "[concat(variables('vmNamePrefix_var'), range(0, variables('numberOfInstances'))[copyIndex()])]",
           "adminUsername": "[parameters('adminUsername')]",
           "adminPassword": "[parameters('adminPassword')]"
         },
@@ -341,12 +343,15 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces',concat(variables('nicNamePrefix'),copyindex()))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat(variables('nicNamePrefix_var'), range(0, variables('numberOfInstances'))[copyIndex()]))]"
             }
           ]
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/availabilitySets', variables('availabilitySetName'))]",
+        "[resourceId('Microsoft.Network/networkInterfaces', concat(variables('nicNamePrefix_var'), range(0, variables('numberOfInstances'))[range(0, variables('numberOfInstances'))[copyIndex()]]))]"
+      ]
     }
   ]
 }
-

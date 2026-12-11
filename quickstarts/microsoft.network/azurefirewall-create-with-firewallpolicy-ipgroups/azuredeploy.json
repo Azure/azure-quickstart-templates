@@ -1,6 +1,13 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "9753022851280706474"
+    }
+  },
   "parameters": {
     "virtualNetworkName": {
       "type": "string",
@@ -10,16 +17,16 @@
       }
     },
     "ipgroups_name1": {
-      "defaultValue": "[concat('ipgroup1', uniqueString(resourceGroup().id))]",
-      "type": "String"
+      "type": "string",
+      "defaultValue": "[concat('ipgroup1', uniqueString(resourceGroup().id))]"
     },
     "ipgroups_name2": {
-      "defaultValue": "[concat('ipgroup2', uniqueString(resourceGroup().id))]",
-      "type": "String"
+      "type": "string",
+      "defaultValue": "[concat('ipgroup2', uniqueString(resourceGroup().id))]"
     },
     "firewallPolicyName": {
-      "defaultValue": "[concat('firewallPolicy', uniqueString(resourceGroup().id))]",
-      "type": "String"
+      "type": "string",
+      "defaultValue": "[concat('firewallPolicy', uniqueString(resourceGroup().id))]"
     },
     "adminUsername": {
       "type": "string",
@@ -43,8 +50,7 @@
     },
     "availabilityZones": {
       "type": "array",
-      "defaultValue": [
-      ],
+      "defaultValue": [],
       "metadata": {
         "description": "Zone numbers e.g. 1,2,3."
       }
@@ -77,6 +83,21 @@
     }
   },
   "variables": {
+    "copy": [
+      {
+        "name": "azureFirewallIpConfigurations",
+        "count": "[length(range(0, parameters('numberOfFirewallPublicIPAddresses')))]",
+        "input": {
+          "name": "[format('IpConf{0}', range(0, parameters('numberOfFirewallPublicIPAddresses'))[copyIndex('azureFirewallIpConfigurations')])]",
+          "properties": {
+            "subnet": "[if(equals(range(0, parameters('numberOfFirewallPublicIPAddresses'))[copyIndex('azureFirewallIpConfigurations')], 0), variables('azureFirewallSubnetJSON'), json('null'))]",
+            "publicIPAddress": {
+              "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('publicIPNamePrefix'), add(range(0, parameters('numberOfFirewallPublicIPAddresses'))[copyIndex('azureFirewallIpConfigurations')], 1)))]"
+            }
+          }
+        }
+      }
+    ],
     "vnetAddressPrefix": "10.0.0.0/16",
     "serversSubnetPrefix": "10.0.2.0/24",
     "azureFirewallSubnetPrefix": "10.0.1.0/24",
@@ -91,33 +112,18 @@
     "jumpBoxSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), variables('jumpBoxSubnetName'))]",
     "serverNicName": "ServerNic",
     "serverSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), variables('serversSubnetName'))]",
-    "storageAccountName": "[concat(uniquestring(resourceGroup().id), 'sajumpbox')]",
+    "storageAccountName": "[format('{0}sajumpbox', uniqueString(resourceGroup().id))]",
     "azfwRouteTableName": "AzfwRouteTable",
     "firewallName": "firewall1",
     "publicIPNamePrefix": "publicIP",
-    "azureFirewallSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets',parameters('virtualNetworkName'), variables('azureFirewallSubnetName'))]",
+    "azureFirewallSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), variables('azureFirewallSubnetName'))]",
     "azureFirewallSubnetJSON": "[json(format('{{\"id\": \"{0}\"}}', variables('azureFirewallSubnetId')))]",
-    "copy": [
-      {
-        "name": "azureFirewallIpConfigurations",
-        "count": "[parameters('numberOfFirewallPublicIPAddresses')]",
-        "input": {
-          "name": "[concat('IpConf', copyIndex('azureFirewallIpConfigurations'))]",
-          "properties": {
-            "subnet": "[if(equals(copyIndex('azureFirewallIpConfigurations'), 0), variables('azureFirewallSubnetJSON'), json('null'))]",
-            "publicIPAddress": {
-              "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('publicIPNamePrefix'), add(copyIndex('azureFirewallIpConfigurations'), 1)))]"
-            }
-          }
-        }
-      }
-    ],
     "linuxConfiguration": {
       "disablePasswordAuthentication": true,
       "ssh": {
         "publicKeys": [
           {
-            "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+            "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
             "keyData": "[parameters('adminPasswordOrKey')]"
           }
         ]
@@ -126,7 +132,7 @@
         "patchMode": "AutomaticByPlatform"
       }
     },
-    "networkSecurityGroupName": "[concat(variables('serversSubnetName'), '-nsg')]"
+    "networkSecurityGroupName": "[format('{0}-nsg', variables('serversSubnetName'))]"
   },
   "resources": [
     {
@@ -156,8 +162,8 @@
     },
     {
       "type": "Microsoft.Storage/storageAccounts",
-      "name": "[variables('storageAccountName')]",
       "apiVersion": "2022-09-01",
+      "name": "[variables('storageAccountName')]",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard_LRS"
@@ -167,8 +173,8 @@
     },
     {
       "type": "Microsoft.Network/routeTables",
-      "name": "[variables('azfwRouteTableName')]",
       "apiVersion": "2022-07-01",
+      "name": "[variables('azfwRouteTableName')]",
       "location": "[parameters('location')]",
       "properties": {
         "disableBgpRoutePropagation": false,
@@ -185,7 +191,6 @@
       }
     },
     {
-      "comments": "Simple Network Security Group for subnet [variables('serversSubnetName')]",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2022-07-01",
       "name": "[variables('networkSecurityGroupName')]",
@@ -193,14 +198,10 @@
       "properties": {}
     },
     {
-      "name": "[parameters('virtualNetworkName')]",
-      "apiVersion": "2022-07-01",
       "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2022-07-01",
+      "name": "[parameters('virtualNetworkName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/routeTables', variables('azfwRouteTableName'))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
-      ],
       "tags": {
         "displayName": "[parameters('virtualNetworkName')]"
       },
@@ -236,19 +237,23 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/routeTables', variables('azfwRouteTableName'))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('networkSecurityGroupName'))]"
+      ]
     },
     {
-      "name": "[concat(variables('publicIPNamePrefix'), add(copyIndex(), 1))]",
+      "copy": {
+        "name": "publicIPNamePrefix_1",
+        "count": "[length(range(0, parameters('numberOfFirewallPublicIPAddresses')))]"
+      },
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2022-07-01",
+      "name": "[concat(variables('publicIPNamePrefix'), add(range(0, parameters('numberOfFirewallPublicIPAddresses'))[copyIndex()], 1))]",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Standard"
-      },
-      "copy": {
-        "name": "publicIpCopy",
-        "count": "[parameters('numberOfFirewallPublicIPAddresses')]"
       },
       "properties": {
         "publicIPAllocationMethod": "Static",
@@ -256,18 +261,18 @@
       }
     },
     {
-      "name": "[variables('jumpBoxPublicIPAddressName')]",
       "type": "Microsoft.Network/publicIPAddresses",
       "apiVersion": "2022-07-01",
+      "name": "[variables('jumpBoxPublicIPAddressName')]",
       "location": "[parameters('location')]",
       "properties": {
         "publicIPAllocationMethod": "Dynamic"
       }
     },
     {
-      "name": "[variables('jumpBoxNsgName')]",
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2022-07-01",
+      "name": "[variables('jumpBoxNsgName')]",
       "location": "[parameters('location')]",
       "properties": {
         "securityRules": [
@@ -288,15 +293,10 @@
       }
     },
     {
-      "apiVersion": "2022-07-01",
       "type": "Microsoft.Network/networkInterfaces",
-      "name": "[variables('JumpBoxNicName')]",
+      "apiVersion": "2022-07-01",
+      "name": "[variables('jumpBoxNicName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/publicIPAddresses', variables('jumpBoxPublicIPAddressName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('jumpBoxNsgName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -315,16 +315,18 @@
         "networkSecurityGroup": {
           "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('jumpBoxNsgName'))]"
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('jumpBoxNsgName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('jumpBoxPublicIPAddressName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+      ]
     },
     {
-      "apiVersion": "2022-07-01",
       "type": "Microsoft.Network/networkInterfaces",
-      "name": "[variables('ServerNicName')]",
+      "apiVersion": "2022-07-01",
+      "name": "[variables('serverNicName')]",
       "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
-      ],
       "properties": {
         "ipConfigurations": [
           {
@@ -337,20 +339,19 @@
             }
           }
         ]
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+      ]
     },
     {
-      "name": "JumpBox",
       "type": "Microsoft.Compute/virtualMachines",
       "apiVersion": "2022-11-01",
+      "name": "JumpBox",
       "location": "[parameters('location')]",
       "tags": {
         "AzSecPackAutoConfigReady": "true"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces', variables('JumpBoxNicName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -375,30 +376,30 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('JumpBoxNicName'))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('jumpBoxNicName'))]"
             }
           ]
         },
         "diagnosticsProfile": {
           "bootDiagnostics": {
             "enabled": true,
-            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))).primaryEndpoints.blob]"
+            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2022-09-01').primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('jumpBoxNicName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
     },
     {
-      "name": "Server",
       "type": "Microsoft.Compute/virtualMachines",
       "apiVersion": "2022-11-01",
+      "name": "Server",
       "location": "[parameters('location')]",
       "tags": {
         "AzSecPackAutoConfigReady": "true"
       },
-      "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
-        "[resourceId('Microsoft.Network/networkInterfaces', variables('ServerNicName'))]"
-      ],
       "properties": {
         "hardwareProfile": {
           "vmSize": "[parameters('vmSize')]"
@@ -423,89 +424,90 @@
         "networkProfile": {
           "networkInterfaces": [
             {
-              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('ServerNicName'))]"
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('serverNicName'))]"
             }
           ]
         },
         "diagnosticsProfile": {
           "bootDiagnostics": {
             "enabled": true,
-            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))).primaryEndpoints.blob]"
+            "storageUri": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2022-09-01').primaryEndpoints.blob]"
           }
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('serverNicName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
     },
     {
-      "apiVersion": "2022-07-01",
       "type": "Microsoft.Network/firewallPolicies",
+      "apiVersion": "2022-07-01",
       "name": "[parameters('firewallPolicyName')]",
       "location": "[parameters('location')]",
       "properties": {
         "threatIntelMode": "Alert"
-      },
-      "resources": [
-        {
-          "apiVersion": "2022-07-01",
-          "type": "ruleCollectionGroups",
-          "name": "RuleCollectionGroup1",
-          "location": "[parameters('location')]",
-          "dependsOn": [
-            "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name1'))]",
-            "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name2'))]",
-            "[resourceId('Microsoft.Network/firewallPolicies',parameters('firewallPolicyName'))]"
-          ],
-          "properties": {
-            "priority": 100,
-            "ruleCollections": [
+      }
+    },
+    {
+      "type": "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
+      "apiVersion": "2022-07-01",
+      "name": "[format('{0}/{1}', parameters('firewallPolicyName'), 'RuleCollectionGroup1')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "priority": 100,
+        "ruleCollections": [
+          {
+            "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+            "name": "Example-Filter-Rule",
+            "action": {
+              "type": "Deny"
+            },
+            "priority": 1000,
+            "rules": [
               {
-                "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
-                "name": "Example-Filter-Rule",
-                "action": {
-                  "type": "Deny"
-                },
-                "priority": 1000,
-                "rules": [
-                  {
-                    "ruleType": "NetworkRule",
-                    "name": "network-rule1",
-                    "ipProtocols": [
-                      "TCP"
-                    ],
-                    "destinationPorts": [
-                      "*"
-                    ],
-                    "sourceIpGroups": [
-                      "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name1'))]"
-                    ],
-                    "destinationIpGroups": [
-                      "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name2'))]"
-                    ]
-                  }
+                "ruleType": "NetworkRule",
+                "name": "network-rule1",
+                "ipProtocols": [
+                  "TCP"
+                ],
+                "destinationPorts": [
+                  "*"
+                ],
+                "sourceIpGroups": [
+                  "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name1'))]"
+                ],
+                "destinationIpGroups": [
+                  "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name2'))]"
                 ]
               }
             ]
           }
-        }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/firewallPolicies', parameters('firewallPolicyName'))]",
+        "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name1'))]",
+        "[resourceId('Microsoft.Network/ipGroups', parameters('ipgroups_name2'))]"
       ]
     },
     {
-      "apiVersion": "2022-07-01",
       "type": "Microsoft.Network/azureFirewalls",
+      "apiVersion": "2022-07-01",
       "name": "[variables('firewallName')]",
       "location": "[parameters('location')]",
       "zones": "[if(equals(length(parameters('availabilityZones')), 0), json('null'), parameters('availabilityZones'))]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]",
-        "[resourceId('Microsoft.Network/firewallPolicies', parameters('firewallPolicyName'))]",
-        "publicIpCopy"
-      ],
       "properties": {
         "ipConfigurations": "[variables('azureFirewallIpConfigurations')]",
         "firewallPolicy": {
           "id": "[resourceId('Microsoft.Network/firewallPolicies', parameters('firewallPolicyName'))]"
         }
-      }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/firewallPolicies', parameters('firewallPolicyName'))]",
+        "publicIPNamePrefix_1",
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+      ]
     }
   ]
 }
-
