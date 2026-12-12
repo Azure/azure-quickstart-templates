@@ -6,7 +6,7 @@ param webAppName string = 'webApp-${uniqueString(resourceGroup().id)}'
 param location string = resourceGroup().location
 
 @description('The SKU of App Service Plan.')
-param sku string = 'F1'
+param sku string = 'P0v3'
 
 @description('The language stack of the app.')
 @allowed([
@@ -51,7 +51,7 @@ var configReference = {
   }
 }
 
-resource appServicePlanPortal 'Microsoft.Web/serverfarms@2023-01-01' = {
+resource appServicePlanPortal 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: appServicePlanPortalName
   location: location
   sku: {
@@ -59,7 +59,7 @@ resource appServicePlanPortal 'Microsoft.Web/serverfarms@2023-01-01' = {
   }
 }
 
-resource webApp 'Microsoft.Web/sites@2023-01-01' = {
+resource webApp 'Microsoft.Web/sites@2024-11-01' = {
   name: webAppName
   location: location
   identity: {
@@ -72,7 +72,7 @@ resource webApp 'Microsoft.Web/sites@2023-01-01' = {
   }
 }
 
-resource site 'Microsoft.Web/sites/sourcecontrols@2023-01-01' = if (contains(gitRepoUrl, 'http')) {
+resource site 'Microsoft.Web/sites/sourcecontrols@2024-11-01' = if (contains(gitRepoUrl, 'http')) {
   parent: webApp
   name: 'web'
   properties: {
