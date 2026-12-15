@@ -49,6 +49,12 @@
             "metadata": {
                 "description": "Specify the Azure Front Door route name"
             }
+        },
+        "cacheDuration": {
+            "type": "string",
+            "metadata": {
+                "description": "Duration in [d.]hh:mm:ss format for caching configuration responses at Front Door."
+            }
         }
     },
     "resources": [
@@ -106,25 +112,10 @@
         {
             "apiVersion": "2025-06-01",
             "type": "Microsoft.Cdn/profiles/ruleSets/rules",
-            "name": "[format('{0}/{1}/KeyValueFilter', parameters('afdResourceName'), parameters('afdRuleSetName'))]",
+            "name": "[format('{0}/{1}/CacheDuration', parameters('afdResourceName'), parameters('afdRuleSetName'))]",
             "properties": {
-                "order": 1,
-                "conditions": [
-                    {
-                        "name": "RequestUri",
-                        "parameters": {
-                            "typeName": "DeliveryRuleRequestUriConditionParameters",
-                            "operator": "RegEx",
-                            "negateCondition": false,
-                            "matchValues": [
-                                "^https?:\\/\\/[^\\/]+\\/kv\\?(?:after=[a-zA-Z0-9]+&)?(?:api-version=[a-zA-Z0-9\\.-]+&)?key=Message&label=[\\x00]$"
-                            ],
-                            "transforms": [
-                                "UrlDecode"
-                            ]
-                        }
-                    }
-                ],
+                "order": 0,
+                "conditions": [],
                 "actions": [
                     {
                         "name": "RouteConfigurationOverride",
@@ -135,31 +126,8 @@
                                 "queryStringCachingBehavior": "IncludeSpecifiedQueryStrings",
                                 "queryParameters": "after,api-version,key,label,snapshot,tags",
                                 "cacheBehavior": "OverrideAlways",
-                                "cacheDuration": "00:10:00"
+                                "cacheDuration": "[parameters('cacheDuration')]"
                             }
-                        }
-                    }
-                ],
-                "matchProcessingBehavior": "Stop"
-            },
-            "dependsOn": [
-                "[resourceId('Microsoft.Cdn/profiles/rulesets', parameters('afdResourceName'), parameters('afdRuleSetName'))]"
-            ]
-        },
-        {
-            "apiVersion": "2025-06-01",
-            "type": "Microsoft.Cdn/profiles/ruleSets/rules",
-            "name": "[format('{0}/{1}/DenyEverythingElse', parameters('afdResourceName'), parameters('afdRuleSetName'))]",
-            "properties": {
-                "order": 2,
-                "actions": [
-                    {
-                        "name": "UrlRewrite",
-                        "parameters": {
-                            "typeName": "DeliveryRuleUrlRewriteActionParameters",
-                            "sourcePattern": "/",
-                            "destination": "/",
-                            "preserveUnmatchedPath": false
                         }
                     }
                 ],
