@@ -28,4 +28,6 @@ languages:
 
 This template is to be used with: [Quickstart: Create App Service app using an ARM template](https://docs.microsoft.com/azure/app-service/quickstart-arm-template).
 
+By default, it deploys a Windows web app on a Premium v3 P0v3 App Service plan. The `language` and `helloWorld` parameters control the language stack and optional sample deployment.
+
 `Tags: Microsoft.Web/serverfarms, Microsoft.Web/sites, sourcecontrols`
