@@ -27,4 +27,6 @@ languages:
 
 This template is to be used with: [Quickstart: Create App Service app using an Azure Resource Manager template](https://docs.microsoft.com/azure/app-service/quickstart-arm-template).
 
+By default, it deploys a Linux web app running .NET 10 on a Premium v3 P0v3 App Service plan.
+
 `Tags: Microsoft.Web/serverfarms, Microsoft.Web/sites, SystemAssigned, Microsoft.Web/sites/sourcecontrols`
