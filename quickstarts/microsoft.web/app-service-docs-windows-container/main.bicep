@@ -8,7 +8,7 @@ param appServicePlanName string = 'webApp-${uniqueString(resourceGroup().id)}'
 param skuTier string = 'P1v3'
 param location string = resourceGroup().location
 
-resource appServiceWebApp 'Microsoft.Web/sites@2023-01-01' = {
+resource appServiceWebApp 'Microsoft.Web/sites@2024-11-01' = {
   name: appServiceWebAppName
   location: location
   tags: {
@@ -19,17 +19,17 @@ resource appServiceWebApp 'Microsoft.Web/sites@2023-01-01' = {
       appSettings: [
         {
           name: 'PORT'
-          value: '8080'
+          value: '80'
         }
       ]
       appCommandLine: ''
-      windowsFxVersion: 'DOCKER|mcr.microsoft.com/dotnet/samples:aspnetapp'
+      windowsFxVersion: 'DOCKER|mcr.microsoft.com/dotnet/framework/samples:aspnetapp'
     }
     serverFarmId: appServicePlan.id 
   }
 }
 
-resource appServicePlan 'Microsoft.Web/serverfarms@2023-01-01' = {
+resource appServicePlan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: appServicePlanName
   location: location
   sku: {
