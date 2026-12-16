@@ -1,0 +1,659 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "name": {
+      "type": "String",
+      "metadata": {
+        "Description": "Name of the Logicapp"
+      }
+    },
+    "location": {
+      "type": "String",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "Description": "Deployment location"
+      }
+    },
+    "catalogId": {
+      "type": "String",
+      "metadata": {
+        "Description": "Catalog Id from Entitlement Management"
+      }
+    },
+    "customDataProvidedResourceId": {
+      "type": "String",
+      "metadata": {
+        "Description": "Custom Data Provided Resource Id from Entitlement Management"
+      }
+    },
+    "armResource": {
+      "type": "String",
+      "defaultValue": "management.azure.com",
+      "metadata": {
+        "Description": "ARM resource based on the cloud"
+      }
+    },
+    "issuer": {
+      "type": "String",
+      "defaultValue": "https://sts.windows.net/",
+      "metadata": {
+        "Description": "Token issuer"
+      }
+    },
+    "appId": {
+      "type": "String",
+      "defaultValue": "2829028a-b35b-42cc-86e3-517e751a3e2a",
+      "metadata": {
+        "Description": "ESI AppId for Logic App Creation"
+      }
+    },
+    "arAppId": {
+      "type": "String",
+      "defaultValue": "d8c767ef-3e9a-48c4-aef9-562696539b39",
+      "metadata": {
+        "Description": "AR AppId for Logic App Creation"
+      }
+    },
+    "elmAppId": {
+      "type": "String",
+      "defaultValue": "810dcf14-1858-4bf2-8134-4c369fa3235b",
+      "metadata": {
+        "Description": "ELM AppId for Logic App Creation"
+      }
+    },
+    "graphEndpoint": {
+      "type": "String",
+      "defaultValue": "https://graph.microsoft.com/beta",
+      "metadata": {
+        "Description": "Microsoft Graph endpoint used for CDPR assignment resume callbacks"
+      }
+    },
+    "audience": {
+      "type": "String",
+      "defaultValue": "https://graph.microsoft.com",
+      "metadata": {
+        "Description": "Token audience for Managed Service Identity Graph callbacks"
+      }
+    }
+  },
+  "variables": {
+    "catalogIdExpression": "@{triggerBody()?['catalogId']}",
+    "resourceIdExpression": "@{triggerBody()?['resourceId']}",
+    "dataOdataTypeExpression": "@{triggerBody()?['data']?['@odata.type']}",
+    "uploadDataType": "#microsoft.graph.customDataProvidedResourcePayloads.accessReviewCalloutData",
+    "applyDecisionType": "#microsoft.graph.customDataProvidedResourcePayloads.applyDecisionContextData",
+    "updateAccessAssignmentType": "#microsoft.graph.customDataProvidedResourcePayloads.accessAssignmentCalloutData",
+    "assignmentRequestType": "#microsoft.graph.customDataProvidedResourceAssignmentRequestCalloutData",
+    "possession": "[concat(resourceGroup().id, '/providers/Microsoft.Logic/workflows/', parameters('name'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Logic/workflows",
+      "apiVersion": "2019-05-01",
+      "name": "[parameters('name')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "tags": {
+        "Purpose": "Azure AD Entitlement Management"
+      },
+      "properties": {
+        "state": "Enabled",
+        "definition": {
+          "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {},
+          "triggers": {
+            "manual": {
+              "type": "Request",
+              "kind": "Http",
+              "inputs": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "source",
+                    "catalogId",
+                    "resourceId",
+                    "data"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Source system that emitted the callback."
+                    },
+                    "catalogId": {
+                      "type": "string"
+                    },
+                    "resourceId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "@@odata.type": {
+                          "type": "string",
+                          "description": "type"
+                        }
+                      },
+                      "description": "Payload specific to the trigger type."
+                    }
+                  }
+                }
+              },
+              "operationOptions": "IncludeAuthorizationHeadersInOutputs"
+            }
+          },
+          "actions": {
+            "Validation": {
+              "type": "If",
+              "runAfter": {},
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "[variables('catalogIdExpression')]",
+                      "[trim(parameters('catalogId'))]"
+                    ]
+                  },
+                  {
+                    "or": [
+                      {
+                        "equals": [
+                          "[trim(parameters('customDataProvidedResourceId'))]",
+                          ""
+                        ]
+                      },
+                      {
+                        "equals": [
+                          "[variables('resourceIdExpression')]",
+                          "[trim(parameters('customDataProvidedResourceId'))]"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "actions": {
+                "Switch_on_OdataType": {
+                  "type": "Switch",
+                  "expression": "@triggerBody()?['data']?['@odata.type']",
+                  "runAfter": {},
+                  "cases": {
+                    "AssignmentRequest": {
+                      "case": "[variables('assignmentRequestType')]",
+                      "actions": {
+                        "Parse_AssignmentRequest": {
+                          "type": "ParseJson",
+                          "inputs": {
+                            "content": "@triggerBody()?['data']",
+                            "schema": {
+                              "type": "object",
+                              "required": [
+                                "@@odata.type",
+                                "callbackUriPath",
+                                "accessPackageAssignmentRequest",
+                                "accessPackageAssignmentResourceRole"
+                              ],
+                              "properties": {
+                                "@@odata.type": {
+                                  "type": "string"
+                                },
+                                "callbackUriPath": {
+                                  "type": "string"
+                                },
+                                "accessPackageAssignmentRequest": {
+                                  "type": "object",
+                                  "required": ["id"],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "accessPackageAssignmentResourceRole": {
+                                  "type": "object",
+                                  "required": ["id", "status"],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "runAfter": {}
+                        },
+                        "AssignmentRequest_Accepted_Response": {
+                          "type": "Response",
+                          "kind": "Http",
+                          "inputs": {
+                            "statusCode": 202
+                          },
+                          "runAfter": {
+                            "Parse_AssignmentRequest": [
+                              "Succeeded"
+                            ]
+                          }
+                        },
+                        "Switch_on_ResourceRoleStatus": {
+                          "type": "Switch",
+                          "expression": "@body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['status']",
+                          "runAfter": {
+                            "AssignmentRequest_Accepted_Response": [
+                              "Succeeded",
+                              "Skipped"
+                            ]
+                          },
+                          "cases": {
+                            "Add": {
+                              "case": "PendingFulfillment",
+                              "actions": {
+                                "AssignmentRequest_Add_Placeholder": {
+                                  "type": "Compose",
+                                  "inputs": {
+                                    "operation": "Add",
+                                    "roleAssignmentId": "@body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['id']",
+                                    "callbackUriPath": "@body('Parse_AssignmentRequest')?['callbackUriPath']",
+                                    "data": "@body('Parse_AssignmentRequest')"
+                                  },
+                                  "runAfter": {}
+                                }
+                              }
+                            },
+                            "Remove": {
+                              "case": "PendingRemoval",
+                              "actions": {
+                                "AssignmentRequest_Remove_Placeholder": {
+                                  "type": "Compose",
+                                  "inputs": {
+                                    "operation": "Remove",
+                                    "roleAssignmentId": "@body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['id']",
+                                    "callbackUriPath": "@body('Parse_AssignmentRequest')?['callbackUriPath']",
+                                    "data": "@body('Parse_AssignmentRequest')"
+                                  },
+                                  "runAfter": {}
+                                }
+                              }
+                            }
+                          },
+                          "default": {
+                            "actions": {
+                              "Unsupported_ResourceRoleStatus": {
+                                "type": "Terminate",
+                                "inputs": {
+                                  "runStatus": "Failed",
+                                  "runError": {
+                                    "code": "400",
+                                    "message": "UnsupportedResourceRoleStatus"
+                                  }
+                                },
+                                "runAfter": {}
+                              }
+                            }
+                          }
+                        },
+                        "Resume_CDPR_assignment": {
+                          "type": "Http",
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "[concat(parameters('graphEndpoint'), '@{body(''Parse_AssignmentRequest'')?[''callbackUriPath'']}')]",
+                            "headers": {
+                              "Content-Type": "application/json"
+                            },
+                            "body": {
+                              "source": "identityGovernance/entitlementManagement",
+                              "type": "customDataProvidedResourceAssignmentRequestCallout",
+                              "data": {
+                                "@@odata.type": "#microsoft.graph.customDataProvidedResourceAssignmentRequestCallbackData",
+                                "detail": "@if(equals(actions('Switch_on_ResourceRoleStatus')['status'], 'Succeeded'), 'Custom data provided resource assignment action completed.', 'Custom data provided resource assignment action failed.')",
+                                "accessPackageAssignmentResourceRole": {
+                                  "id": "@body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['id']",
+                                  "originId": "@if(equals(actions('Switch_on_ResourceRoleStatus')['status'], 'Succeeded'), if(equals(body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['status'], 'PendingRemoval'), coalesce(body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['originId'], ''), concat('cdpr:', triggerBody()?['resourceId'], ':', body('Parse_AssignmentRequest')?['accessPackageAssignmentResourceRole']?['id'])), '')",
+                                  "status": "@if(equals(actions('Switch_on_ResourceRoleStatus')['status'], 'Succeeded'), 'Fulfilled', 'Failed')"
+                                }
+                              }
+                            },
+                            "authentication": {
+                              "type": "ManagedServiceIdentity",
+                              "audience": "[parameters('audience')]"
+                            },
+                            "retryPolicy": {
+                              "type": "exponential",
+                              "count": 4,
+                              "interval": "PT5S",
+                              "minimumInterval": "PT5S",
+                              "maximumInterval": "PT1M"
+                            }
+                          },
+                          "operationOptions": "DisableAsyncPattern",
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
+                            }
+                          },
+                          "runAfter": {
+                            "Switch_on_ResourceRoleStatus": [
+                              "Succeeded",
+                              "Failed",
+                              "TimedOut"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "UploadData": {
+                      "case": "[variables('uploadDataType')]",
+                      "actions": {
+                        "Parse_UploadData": {
+                          "type": "ParseJson",
+                          "inputs": {
+                            "content": "@triggerBody()?['data']",
+                            "schema": {
+                              "type": "object",
+                              "required": [
+                                "@@odata.type",
+                                "reviewDefinitionId",
+                                "reviewInstanceId"
+                              ],
+                              "properties": {
+                                "@@odata.type": {
+                                  "type": "string"
+                                },
+                                "reviewDefinitionId": {
+                                  "type": "string"
+                                },
+                                "reviewInstanceId": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "runAfter": {}
+                        },
+                        "UploadData_Process_Placeholder": {
+                          "type": "Compose",
+                          "inputs": {
+                            "branch": "UploadData",
+                            "step": "Process",
+                            "reviewDefinitionId": "@body('Parse_UploadData')?['reviewDefinitionId']",
+                            "reviewInstanceId": "@body('Parse_UploadData')?['reviewInstanceId']"
+                          },
+                          "runAfter": {
+                            "Parse_UploadData": [
+                              "Succeeded"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "ApplyDecision": {
+                      "case": "[variables('applyDecisionType')]",
+                      "actions": {
+                        "Parse_ApplyDecision": {
+                          "type": "ParseJson",
+                          "inputs": {
+                            "content": "@triggerBody()?['data']",
+                            "schema": {
+                              "type": "object",
+                              "required": [
+                                "@@odata.type",
+                                "reviewDefinitionId",
+                                "reviewInstanceId"
+                              ],
+                              "properties": {
+                                "@@odata.type": {
+                                  "type": "string"
+                                },
+                                "reviewDefinitionId": {
+                                  "type": "string"
+                                },
+                                "reviewInstanceId": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "runAfter": {}
+                        },
+                        "ApplyDecision_Placeholder": {
+                          "type": "Compose",
+                          "inputs": {
+                            "branch": "ApplyDecision",
+                            "reviewDefinitionId": "@body('Parse_ApplyDecision')?['reviewDefinitionId']",
+                            "reviewInstanceId": "@body('Parse_ApplyDecision')?['reviewInstanceId']"
+                          },
+                          "runAfter": {
+                            "Parse_ApplyDecision": [
+                              "Succeeded"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "UpdateAccessAssignment": {
+                      "case": "[variables('updateAccessAssignmentType')]",
+                      "actions": {
+                        "Parse_UpdateAccessAssignment": {
+                          "type": "ParseJson",
+                          "inputs": {
+                            "content": "@triggerBody()?['data']",
+                            "schema": {
+                              "type": "object",
+                              "required": [
+                                "@@odata.type",
+                                "calloutInstanceId",
+                                "callbackUriPath"
+                              ],
+                              "properties": {
+                                "@@odata.type": {
+                                  "type": "string"
+                                },
+                                "calloutInstanceId": {
+                                  "type": "string"
+                                },
+                                "callbackUriPath": {
+                                  "type": "string"
+                                },
+                                "accessAssignment": {
+                                  "type": "object"
+                                }
+                              }
+                            }
+                          },
+                          "runAfter": {}
+                        },
+                        "Switch_on_AssignmentStatus": {
+                          "type": "Switch",
+                          "expression": "@triggerBody()?['data']?['accessAssignment']?['status']",
+                          "runAfter": {
+                            "Parse_UpdateAccessAssignment": [
+                              "Succeeded"
+                            ]
+                          },
+                          "cases": {
+                            "Add": {
+                              "case": "PendingFulfillment",
+                              "actions": {
+                                "UpdateAccessAssignment_Add_Placeholder": {
+                                  "type": "Compose",
+                                  "inputs": {
+                                    "operation": "Add",
+                                    "status": "PendingFulfillment",
+                                    "calloutInstanceId": "@body('Parse_UpdateAccessAssignment')?['calloutInstanceId']",
+                                    "callbackUriPath": "@body('Parse_UpdateAccessAssignment')?['callbackUriPath']"
+                                  },
+                                  "runAfter": {}
+                                }
+                              }
+                            },
+                            "Remove": {
+                              "case": "PendingRemoval",
+                              "actions": {
+                                "UpdateAccessAssignment_Remove_Placeholder": {
+                                  "type": "Compose",
+                                  "inputs": {
+                                    "operation": "Remove",
+                                    "status": "PendingRemoval",
+                                    "calloutInstanceId": "@body('Parse_UpdateAccessAssignment')?['calloutInstanceId']",
+                                    "callbackUriPath": "@body('Parse_UpdateAccessAssignment')?['callbackUriPath']"
+                                  },
+                                  "runAfter": {}
+                                }
+                              }
+                            }
+                          },
+                          "default": {
+                            "actions": {}
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "default": {
+                    "actions": {
+                      "Unsupported_Type_Terminate": {
+                        "type": "Terminate",
+                        "inputs": {
+                          "runStatus": "Failed",
+                          "runError": {
+                            "code": "400",
+                            "message": "UnsupportedCallbackType"
+                          }
+                        },
+                        "runAfter": {}
+                      }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Validation_Failed_Response": {
+                    "type": "Response",
+                    "kind": "Http",
+                    "inputs": {
+                      "statusCode": 400,
+                      "body": {
+                        "error": "ValidationFailed",
+                        "message": "catalogId or resourceId in the payload does not match the values bound to this Logic App."
+                      }
+                    },
+                    "runAfter": {}
+                  }
+                }
+              }
+            }
+          },
+          "outputs": {}
+        },
+        "parameters": {},
+        "accessControl": {
+          "triggers": {
+            "SasAuthenticationPolicy": {
+              "State": "Disabled"
+            },
+            "openAuthenticationPolicies": {
+              "policies": {
+                "EntraIDESIPOPAuthPolicy": {
+                  "type": "AADPOP",
+                  "claims": [
+                    {
+                      "name": "iss",
+                      "value": "[concat(trim(parameters('issuer')), subscription().tenantId, '/')]"
+                    },
+                    {
+                      "name": "aud",
+                      "value": "[concat('https://', trim(parameters('armResource')))]"
+                    },
+                    {
+                      "name": "appid",
+                      "value": "[trim(parameters('appId'))]"
+                    },
+                    {
+                      "name": "m",
+                      "value": "POST"
+                    },
+                    {
+                      "name": "u",
+                      "value": "[trim(parameters('armResource'))]"
+                    },
+                    {
+                      "name": "p",
+                      "value": "[variables('possession')]"
+                    }
+                  ]
+                },
+                "EntraIDAccessReviewsPOPAuthPolicy": {
+                  "type": "AADPOP",
+                  "claims": [
+                    {
+                      "name": "iss",
+                      "value": "[concat(trim(parameters('issuer')), subscription().tenantId, '/')]"
+                    },
+                    {
+                      "name": "aud",
+                      "value": "[concat('https://', trim(parameters('armResource')))]"
+                    },
+                    {
+                      "name": "appid",
+                      "value": "[trim(parameters('arAppId'))]"
+                    },
+                    {
+                      "name": "m",
+                      "value": "POST"
+                    },
+                    {
+                      "name": "u",
+                      "value": "[trim(parameters('armResource'))]"
+                    },
+                    {
+                      "name": "p",
+                      "value": "[variables('possession')]"
+                    }
+                  ]
+                },
+                "EntraIDELMPOPAuthPolicy": {
+                  "type": "AADPOP",
+                  "claims": [
+                    {
+                      "name": "iss",
+                      "value": "[concat(trim(parameters('issuer')), subscription().tenantId, '/')]"
+                    },
+                    {
+                      "name": "aud",
+                      "value": "[concat('https://', trim(parameters('armResource')))]"
+                    },
+                    {
+                      "name": "appid",
+                      "value": "[trim(parameters('elmAppId'))]"
+                    },
+                    {
+                      "name": "m",
+                      "value": "POST"
+                    },
+                    {
+                      "name": "u",
+                      "value": "[trim(parameters('armResource'))]"
+                    },
+                    {
+                      "name": "p",
+                      "value": "[variables('possession')]"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
