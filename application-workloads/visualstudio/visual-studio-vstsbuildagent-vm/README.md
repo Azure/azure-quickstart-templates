@@ -32,4 +32,6 @@ In order to authenticate your agent as a member of Agent Pool Administrators gro
 
 You can revoke or change the credentials in Visual Studio Team Services after the VM has been created.
 
+Supply the token and VM administrator password as secure deployment parameters. Do not commit their values to a parameter file.
+
 `Tags: Microsoft.Storage/storageAccounts, Microsoft.Network/virtualNetworks, Microsoft.Network/networkInterfaces, Microsoft.Compute/virtualMachines, extensions, CustomScriptExtension, Microsoft.Network/publicIPAddresses`
