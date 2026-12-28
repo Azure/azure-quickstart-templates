@@ -56,6 +56,8 @@ To create the VM, you will need to:
 
 4. Decide on a name for your build agent (i.e. the name for your agent within the above pool).
 
+Supply the token and VM administrator password as secure deployment parameters. Do not commit their values to a parameter file.
+
 ## Verifying the Agent
 Once the VM is successfully provisioned, Team Services build agent installation and initialization can be verified by accessing the the *Agent pools* tab under the Control panel for the Team Services account
 (e.g. https://myaccount.visualstudio.com/_admin/_AgentPool).  You should be able to click on the build agent pool (from #3 above)
