@@ -53,26 +53,10 @@ This template adds servers to an existing Azure Local cluster. It adds one serve
 | `keyVaultName` | Name of the Key Vault to create or reuse. |
 | `localAdminUserName` / `localAdminPassword` | Local administrator credential for the new servers. |
 
-For a rack-aware cluster, use a `serversToAdd` value like this:
+Two example parameter files are included:
 
-```json
-"serversToAdd": {
-  "value": [
-    {
-      "serverName": "node5",
-      "hostIpv4Address": "100.69.32.68",
-      "serverResourceId": "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.HybridCompute/machines/node5",
-      "localAvailabilityZoneName": "Zone1"
-    },
-    {
-      "serverName": "node6",
-      "hostIpv4Address": "100.69.32.69",
-      "serverResourceId": "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.HybridCompute/machines/node6",
-      "localAvailabilityZoneName": "Zone2"
-    }
-  ]
-}
-```
+- `azuredeploy.parameters.json` adds one server to a standard cluster.
+- `azuredeploy.parameters.rack-aware.json` adds two servers, each with `localAvailabilityZoneName`, to a rack-aware cluster.
 
 ## Deployment
 
@@ -86,6 +70,6 @@ New-AzResourceGroupDeployment `
   -localAdminPassword (Read-Host 'Local admin password' -AsSecureString)
 ```
 
-After the `Validate` deployment succeeds, run the same command with `-deploymentMode Deploy`.
+For a rack-aware cluster, use `.\azuredeploy.parameters.rack-aware.json` as the parameter file. After the `Validate` deployment succeeds, run the same command with `-deploymentMode Deploy`.
 
 `Tags: Microsoft.AzureStackHCI/clusters, Microsoft.AzureStackHCI/edgeMachines, hci, add node`
