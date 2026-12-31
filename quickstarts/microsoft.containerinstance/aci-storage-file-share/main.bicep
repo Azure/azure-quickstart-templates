@@ -18,7 +18,7 @@ param containerInstanceLocation string = location
 @description('Location for all resources.')
 param location string = resourceGroup().location
 
-var image = 'mcr.microsoft.com/azure-cli:2.94.1-azurelinux3.0'
+var image = 'microsoft/azure-cli'
 var cpuCores = '1.0'
 var memoryInGb = '1.5'
 var containerGroupName = 'createshare-containerinstance'
