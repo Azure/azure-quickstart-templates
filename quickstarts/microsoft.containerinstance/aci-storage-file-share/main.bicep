@@ -53,7 +53,7 @@ resource containerGroup 'Microsoft.ContainerInstance/containerGroups@2019-12-01'
           environmentVariables: [
             {
               name: 'AZURE_STORAGE_KEY'
-              value: listKeys(storageAccountName, '2019-06-01').keys[0].value
+              secureValue: listKeys(storageAccountName, '2019-06-01').keys[0].value
             }
             {
               name: 'AZURE_STORAGE_ACCOUNT'
