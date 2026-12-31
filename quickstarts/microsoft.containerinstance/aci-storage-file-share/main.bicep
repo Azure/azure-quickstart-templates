@@ -18,7 +18,7 @@ param containerInstanceLocation string = location
 @description('Location for all resources.')
 param location string = resourceGroup().location
 
-var image = 'microsoft/azure-cli'
+var image = 'mcr.microsoft.com/azure-cli:2.94.1-azurelinux3.0'
 var cpuCores = '1.0'
 var memoryInGb = '1.5'
 var containerGroupName = 'createshare-containerinstance'
@@ -53,7 +53,7 @@ resource containerGroup 'Microsoft.ContainerInstance/containerGroups@2019-12-01'
           environmentVariables: [
             {
               name: 'AZURE_STORAGE_KEY'
-              value: listKeys(storageAccountName, '2019-06-01').keys[0].value
+              secureValue: listKeys(storageAccountName, '2019-06-01').keys[0].value
             }
             {
               name: 'AZURE_STORAGE_ACCOUNT'
