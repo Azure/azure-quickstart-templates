@@ -46,4 +46,6 @@ In order to run the template, please make sure:
         }
 </P>
 
+Supply the VM and SQL administrator passwords as secure deployment parameters. Do not commit their values to a parameter file.
+
 `Tags: Microsoft.Network/publicIPAddresses, Microsoft.Network/networkSecurityGroups, Microsoft.Network/virtualNetworks, Microsoft.Network/networkInterfaces, Microsoft.Compute/virtualMachines, extensions, DSC, Microsoft.Sql/servers, firewallrules, databases`
