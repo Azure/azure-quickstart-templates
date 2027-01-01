@@ -228,20 +228,26 @@ resource extension 'Microsoft.Compute/virtualMachines/extensions@2015-05-01-prev
     typeHandlerVersion: '2.19'
     autoUpgradeMinorVersion: true
     settings: {
-      modulesUrl: modulesUrl
-      configurationFunction: 'ConfigureWebServer.ps1\\Main'
-      properties: {
+      configuration: {
+        url: modulesUrl
+        script: 'ConfigureWebServer.ps1'
+        function: 'Main'
+      }
+      configurationArguments: {
         MachineName: vmName
         WebDeployPackagePath: webdeploypkg
         UserName: adminUsername
-        Password: adminPassword
         DbServerName: DatabaseServerName
         DbName: databaseName
         DbUserName: databaseServerAdminLogin
+      }
+    }
+    protectedSettings: {
+      configurationArguments: {
+        Password: adminPassword
         DbPassword: databaseServerAdminLoginPassword
       }
     }
-    protectedSettings: {}
   }
 }
 
