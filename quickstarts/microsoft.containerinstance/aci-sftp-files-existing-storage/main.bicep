@@ -44,7 +44,7 @@ resource sftpContainerGroup 'Microsoft.ContainerInstance/containerGroups@2019-12
           environmentVariables: [
             {
               name: 'SFTP_USERS'
-              value: sftpEnvVariable
+              secureValue: sftpEnvVariable
             }
           ]
           resources: {

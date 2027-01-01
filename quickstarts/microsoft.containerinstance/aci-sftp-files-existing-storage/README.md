@@ -39,6 +39,8 @@ This template demonstrates an on-demand SFTP server using an Azure Container Ins
 
 Click the "Deploy to Azure" button at the beginning of this document or follow the instructions for command line deployment using the scripts in the root of this repository. Ensure that a Storage Account and a file share have previously been created, as these are required parameters.
 
+Supply `sftpPassword` as a secure deployment parameter. Do not commit the password to a parameter file.
+
 ## Usage
 
 Once deployed, connect to the public IP of the SFTP ACI and upload files; these files should be placed into the File Share. Once transfers are complete, stop the ACI and the files will remain accessible. You can delete/recreate the ACI and mount the same file share to copy more files.
